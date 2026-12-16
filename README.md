@@ -116,3 +116,16 @@ node --test tests/*.test.cjs
 真实 Demo 对照、高实体编号和匿名 BOT 回归需要另行提供样本。[重新生成介绍截图](docs/public-release.md#更新项目截图)使用合成数据，无需私人 Demo。
 
 游戏标识、地图图标、雷达底图、武器图标和数字字体随项目安装。CS2 Coach 是独立社区工具，与 Valve 无隶属关系。游戏素材权利归各自权利人所有，详见[素材来源](src/cs2_coach/static/ASSETS.md)。
+
+## 第三方组件与素材许可范围
+
+本说明记录第三方来源，不为本仓库代码或素材新增授权。项目的原创应用代码、第三方代码和素材不是同一授权范围。
+
+| 内容 | 来源与适用说明 |
+| --- | --- |
+| `vendor/demoparser2/` | [LaihoE/demoparser](https://github.com/LaihoE/demoparser) 的兼容构建，保留 [上游 MIT 许可文本](vendor/demoparser2/LICENSE)、[版本和补丁说明](vendor/demoparser2/README.md)及[构建来源](vendor/demoparser2/provenance.json)。 |
+| Barlow Condensed 字体 | [SIL Open Font License 1.1](src/cs2_coach/static/fonts/OFL.txt)。字体不适用项目代码许可。 |
+| CS2 标志、地图图标/雷达底图、武器图及含这些素材的截图部分 | Valve 或相应权利人的素材，不属于项目代码许可范围。本说明不授权再使用或再分发这些素材；列出来源也不等于取得授权。见[素材说明](src/cs2_coach/static/ASSETS.md)。 |
+| 依赖与实例数据 | 安装使用的其他依赖按各自许可。玩家数据、队标、Demo、配置和私有报告不纳入本项目授权。 |
+
+如需对外分发一个不依赖游戏素材再分发许可的版本，应移除这些文件及截图中的相应素材，改用自制占位图或由用户在本地导入。此说明不改变现有部署或安装内容。
