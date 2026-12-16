@@ -19,6 +19,12 @@ RULES = {
 }
 PRIVATE_VARIABLE = re.compile(r'(?:^|_)(?:PASSWORD|TOKEN|SECRET|KEY|STEAM_?ID)(?:_|$)')
 STEAM_BASE = b'76561197960265728'
+PRIVATE_ARTWORK = (
+    ':(glob,icase)src/cs2_coach/static/*logo*',
+    'src/cs2_coach/static/maps/heat/',
+    ':(exclude)src/cs2_coach/static/cs2-logo.svg',
+    ':(exclude)src/cs2_coach/static/maps/heat/ASSETS.md',
+)
 
 
 def git(*args, input=None):
@@ -77,9 +83,17 @@ def inspect(path, content):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--history', action='store_true', help='check every reachable commit and blob')
+    parser.add_argument('--pre-push', action='store_true', help='read outgoing refs from the Git pre-push hook')
     args = parser.parse_args()
-    refs = '--all' if args.history else 'HEAD'
-    names = git('rev-list', '--objects', refs)
+    tips = ['HEAD']
+    if args.pre_push:
+        for line in sys.stdin:
+            _, oid, _, _ = line.split()
+            if oid.strip('0'):  # A deleted ref sends no history.
+                tips.append(oid)
+    history = args.history or args.pre_push
+    refs = ['--all', *tips] if history else tips
+    names = git('rev-list', '--objects', *refs)
     records = git('cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize) %(rest)', input=names)
     findings, blobs = [], 0
     for record in records.decode().splitlines():
@@ -90,7 +104,17 @@ def main():
         blobs += 1
         for category in inspect(path, git('cat-file', 'blob', oid)):
             findings.append((path, category))
-    identities = git('log', refs, '--format=%ae%n%ce').decode().splitlines()
+    # Local archives may retain private artwork. Inspect every path in the
+    # published history, including renamed/deleted files and reused blobs.
+    if history:
+        paths = git('log', '--full-history', '-m', '--no-renames', '--format=', '--name-only',
+                    *tips, '--', *PRIVATE_ARTWORK)
+    else:
+        empty_tree = git('hash-object', '-t', 'tree', '--stdin', input=b'').strip()
+        paths = git('diff-tree', '-r', '--name-only', empty_tree, 'HEAD', '--', *PRIVATE_ARTWORK)
+    if paths.strip():
+        findings.append(('[team logo or movement-derived map]', 'private-artwork'))
+    identities = git('log', *refs, '--format=%ae%n%ce').decode().splitlines()
     if any(not email.endswith('@users.noreply.github.com') for email in identities):
         findings.append(('[commit metadata]', 'personal-author-email'))
     for path, category in sorted(set(findings)):
