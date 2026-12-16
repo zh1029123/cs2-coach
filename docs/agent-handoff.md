@@ -29,7 +29,7 @@
 | GPT API与请求持久化 | `openai_api.py`、`report_schema.py`、`ai_runtime.py`、`reporting.py` | 请求前存盘、恢复成功尝试、未知请求不重发、费用与重试次数 |
 | 任务与存储 | `service.py`、`storage.py`、`inbox.py` | 文件状态机、跨进程锁、原子替换、上传去重；没有数据库队列 |
 | 跨场与身份 | `identities.py`、`blocks.py`、`crossmatch.py` | 实际账号与合并身份分离、十局冻结、窗口成员一致 |
-| Web 与展示 | `web.py`、`read_cache.py`、`presentation.py`、`cosmetics.py` | API 白名单、文件变更监听、列表与队伍汇总共享读取、素材抓取边界 |
+| Web 与展示 | `web.py`、`read_cache.py`、`presentation.py`、`steam_profiles.py`、`cosmetics.py` | API 白名单、文件变更监听、列表与队伍汇总共享读取、素材抓取边界 |
 | 前端 | `static/index.html`、`app.js`、`navigation.js`、`player-stats.js`、`cross-report.js`、`boot.js`、`app.css` | 原生脚本，无 npm 构建步骤；导航状态与按需加载 |
 | 可选分析与平台 | `experiments.py`、`codex_cli.py`、`perfectworld.py` | 试跑单独版本；平台评分默认关闭，不是默认流程前置条件 |
 | 同机 Bot 查询 | `mcp_server.py`、`mcp_store.py`、`mcp_stats.py`、`mcp_evidence.py`、`mcp_*_insights.py` | stdio、启动授权范围、统计、复盘、报告与卡片，见 [MCP 联调](mcp-integration.md) |
@@ -115,7 +115,7 @@ Web GET 读取已有结果；允许的写接口只入队或执行上传/名单�
 | `service/matches/`、`uploads/`、`intent/`、`incoming/`、`history/`、`recovery/` | 任务、去重收据、进度和恢复依据；不是可随手删除的日志，删除可能导致重复解析或收费 |
 | `service/worker.lock`、`service/locks/`、`incoming/cloud-pull.lock`、名单锁 | 文件存在不表示锁被占用；以 flock 为准，不能删除后重建来“解锁” |
 | `archive/`、`experiments/` | 备份、旧版本、试跑输入/输出和发布恢复记录；与正式报告同样保留 |
-| `avatars/`、`cosmetics/` | worker 按授权范围维护的素材缓存；抓取失败不能清空旧素材，不在页面抓取 |
+| `avatars/`、`cosmetics/` | worker 维护本地素材。`cosmetics/.refresh.json` 记录跨账号的下次请求时间和连续限流次数。失败保留旧素材，页面不访问 Steam |
 | `deploy/` | 本机部署配置，可能含凭据，不输出全文、不提交 |
 | `platform/`（启用时） | 可选平台评分的筛选结果；保留来源与版本，默认关闭，不为接管主动启用 |
 | `logs/` | 保留历史排障日志；服务主要输出到 systemd journal，心跳在 `service/` |

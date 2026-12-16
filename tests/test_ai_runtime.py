@@ -566,7 +566,6 @@ def test_worker_parses_new_upload_during_a_running_report(tmp_path, monkeypatch)
     service, old = fixture_job(tmp_path, caller)
     service.quiet_seconds = 0
     monkeypatch.setattr(stop, "wait", lambda seconds: threading.Event.wait(stop, min(seconds, 0.02)))
-    monkeypatch.setattr("cs2_coach.service.refresh_one_avatar", Mock())
     monkeypatch.setattr("cs2_coach.service.refresh_one_cosmetics", Mock())
     upload = service.data / "demos" / "new.dem"
     sample = b"PBDEMS2\0synthetic demo"

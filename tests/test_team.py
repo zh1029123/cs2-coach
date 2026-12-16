@@ -191,7 +191,6 @@ def test_new_instance_does_not_request_ai_or_steam_and_keeps_early_upload(tmp_pa
     job, = service.jobs()
     assert job['analysis_mode'] == 'parse_only'
     avatar = Mock()
-    monkeypatch.setattr('cs2_coach.service.refresh_one_avatar', avatar)
     monkeypatch.setattr('cs2_coach.service.refresh_one_cosmetics', avatar)
     service.analysis_cycle(threading.Event())
     avatar.assert_not_called()

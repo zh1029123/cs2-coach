@@ -33,7 +33,7 @@ from .features import FEATURE_POLICY
 from .storage import atomic_json, backup_once, durable_mkdir
 from .pipeline import run
 from .perfectworld import settings, fetch_scores, PlatformError
-from .presentation import match_time, match_time_from_records, read_match_times, refresh_one_avatar
+from .presentation import match_time, match_time_from_records, read_match_times
 from .recovered_metrics import load_recovery, recovered_players, use_rating
 from .scores import SLUMP_VERSION, match_mvp, slump_map
 
@@ -84,6 +84,8 @@ class Service:
         self.analysis_check_lock = threading.Lock()
         self.conclusions_lock = threading.Lock()
         self.recovery_failures = set()
+        self.steam_next_check = None
+        self.steam_avatar_batch = None
 
     def analysis_configuration(self):
         return configuration(self.project, data_dir=self.data)
@@ -959,9 +961,10 @@ class Service:
         self.last_error = None
         try:
             self.tick(stop, prepare=False)
-            if not stop.is_set() and ai_settings(self.project).get('COACH_STEAM_ASSETS', '1') == '1':
-                refresh_one_avatar(self, stop)
-                refresh_one_cosmetics(self, stop)
+            if not stop.is_set():
+                config = ai_settings(self.project)
+                if config.get('COACH_STEAM_ASSETS', '1') == '1':
+                    refresh_one_cosmetics(self, stop, api_key=(config.get('COACH_STEAM_WEB_API_KEY') or '').strip())
         except Exception:
             self.last_error = "后台任务出现异常，请查看任务状态；未自动重发 AI 请求"
 

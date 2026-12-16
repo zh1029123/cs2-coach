@@ -3,13 +3,9 @@ from datetime import date, datetime, timezone
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
-import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
-import httpx
-
-from .cosmetics import retry_delay, steam_client
+from .steam_profiles import download_asset, xml_avatar_url
 
 SHANGHAI = ZoneInfo('Asia/Shanghai')
 FIVE_E_FILENAME = re.compile(r'g[0-9]+-([0-9]{14})[0-9]{9}_[^/]+\.(?:dem|zip)', re.IGNORECASE)
@@ -91,64 +87,5 @@ def avatar_url(data, sid):
 
 
 def download_avatar(sid, client):
-    if not re.fullmatch(r'\d{17}', sid):
-        raise ValueError('Invalid SteamID')
-    response = client.get(f'https://steamcommunity.com/profiles/{sid}/?xml=1')
-    response.raise_for_status()
-    if len(response.content) > 512_000 or b'<!DOCTYPE' in response.content.upper():
-        raise ValueError('Invalid profile XML')
-    profile = ET.fromstring(response.content)
-    if profile.findtext('steamID64') != sid:
-        raise ValueError('Profile identity mismatch')
-    url = profile.findtext('avatarFull') or ''
-    if not url:
-        raise ValueError('Steam profile did not provide an avatar')
-    parsed = urlsplit(url)
-    if parsed.scheme != 'https' or parsed.hostname not in {'avatars.steamstatic.com', 'avatars.fastly.steamstatic.com', 'avatars.akamai.steamstatic.com', 'steamcdn-a.akamaihd.net'} or parsed.port not in (None, 443) or parsed.username:
-        raise ValueError('Unexpected avatar host')
-    with client.stream('GET', url) as response:
-        response.raise_for_status()
-        chunks = bytearray()
-        for chunk in response.iter_bytes():
-            chunks.extend(chunk)
-            if len(chunks) > 2_000_000:
-                raise ValueError('Oversized avatar')
-    if not chunks.startswith(b'\xff\xd8\xff'):
-        raise ValueError('Expected JPEG avatar')
-    return bytes(chunks)
-
-
-def refresh_one_avatar(service, stop=None):
-    """One profile per worker iteration; visitors cannot initiate upstream requests."""
-    from .service import read, atomic_json, now
-    root = service.data / 'avatars'
-    root.mkdir(parents=True, exist_ok=True)
-    # 只抓分析名单内玩家：名单外队友仅展示名称与数据，不获取任何 Steam 素材。
-    ids = {p['steamid'] for job in service.jobs() for p in job['players'] if p.get('status') not in ('teammate', 'absent')}
-    current = datetime.now(timezone.utc)
-    for sid in sorted(ids):
-        if stop is not None and stop.is_set():
-            return                                     # 关机/重启时不再发起新的上游请求
-        if not re.fullmatch(r'\d{17}', sid):
-            continue
-        marker = root / (sid + '.json')
-        if marker.exists():
-            saved = read(marker)
-            delay = retry_delay(saved['status'])
-            if (current - datetime.fromisoformat(saved['checked_at'])).total_seconds() < delay:
-                continue
-        status, reason = 'failed', None
-        try:
-            with steam_client(service.project, 10, follow_redirects=False) as client:
-                content = download_avatar(sid, client)
-            temp = root / (sid + '.tmp')
-            temp.write_bytes(content)
-            temp.replace(root / (sid + '.jpg'))
-            status = 'complete'
-        except httpx.HTTPStatusError as exc:
-            status = 'throttled' if exc.response.status_code == 429 else 'failed'
-            reason = f'HTTP {exc.response.status_code}'
-        except Exception as exc:
-            reason = type(exc).__name__  # Keep cached avatar or initials; never expose upstream bodies.
-        atomic_json(marker, {'status': status, 'checked_at': now(), **({'reason': reason} if reason else {})})
-        return
+    """Compatibility helper for a standalone, validated XML portrait lookup."""
+    return download_asset(xml_avatar_url(sid, client), client)[0]

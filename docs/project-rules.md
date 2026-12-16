@@ -47,10 +47,9 @@ worker 与网站共享 `data/service/worker.lock`，并对每场比赛单独加�
 后台与本地 `analyze` 命令同时使用 `data/service/analysis-slots/<n>.lock` 限制请求总并发，
 仍需保留原 worker/比赛锁；不删除槽位锁。修改上限须结束分析进程并重启 worker。
 
-启用 `COACH_STEAM_ASSETS=1` 时，worker 自动补抓 Steam 头像/头像框/迷你资料页背景。每个玩家每天最多一次，被限流或失败同样等第二天，
-不反复重试；迷你资料页背景取不到就只保存头像和头像框。抓取走 `.env` 的 `COACH_STEAM_PROXY`
-（本地加速器，systemd 不继承 `~/.bashrc` 的代理变量），只作用于 Steam 请求。抓取失败不得清空已缓存素材，
-页面缺失时回落静态头像/默认样式。
+启用 `COACH_STEAM_ASSETS=1` 后，worker 只为当前名单内且已在比赛中出场的主账号更新素材。使用 Steam Web API 资料装饰接口，不读取个人主页或迷你资料页 HTML。普通头像在有 `COACH_STEAM_WEB_API_KEY` 时使用批量查询，无密钥时使用兼容 XML。管理口令和 Steam 密钥不进入前端、日志和素材元数据。
+每个账号至少间隔 24 小时，失败或限流也不得提前重试。不同账号间隔至少 60 秒，遇到 HTTP 429 立即停止本轮请求，按上游等待时间与全队退避中较长者暂停 Steam 同步。重启后继续等待。AI 分析不参与此退避。
+保留原始动画和静态备用图。只有来源 URL、缓存文件及其字节数相符才复用。失败保留旧素材，网页访问不触发外部请求。详见[配置与缓存](../deploy/README.md#steam-资料同步)。
 
 ## 3. Demo 上传链路
 

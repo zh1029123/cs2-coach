@@ -36,6 +36,15 @@ Docker 的 `instance/compose.env` 保存 `COACH_BIND_HOST` 和 `COACH_PORT`。�
 - 自动分析开关在新比赛入库时记录。原有排队任务与人工重试仍按已有流程处理，关闭开关不会取消在途请求。之后启用也不会自动补跑先前的本地统计。十场复盘可能参考当期已有的比赛数据。
 - 未设置两个新开关的旧部署继续沿用自动分析与 Steam 查询。管理口令为空仍关闭管理操作。
 
+## Steam 资料同步
+
+启用前先征得成员同意，告知缓存位置、展示范围和保存内容。新安装默认关闭。开启后，网站访客通过本站读取头像、头像框和背景。仅关闭同步会保留已有缓存。
+
+- 动态头像、头像框与迷你资料背景由后台在 Steam 的 [Web API 主机](https://partner.steamgames.com/doc/webapi_overview)调用 `IPlayerService/GetProfileItemsEquipped/v1` 获取，再从 Steam CDN 下载原始图片和视频。该方法在本次验证中无需密钥，[Steamworks 的公开方法列表](https://partner.steamgames.com/doc/webapi/IPlayerService)未列出它，可参考[社区接口目录](https://steamapi.xpaw.me/IPlayerService)。接口变化或暂时失败时保留已有素材。
+- 未装备动态头像时，普通头像默认通过 Steam 的[旧版 XML 接口](https://partner.steamgames.com/documentation/community_data)获取。Valve 已标注该接口弃用。可在实例的 `.env` 填写 `COACH_STEAM_WEB_API_KEY`，下次刷新自动切换到 [GetPlayerSummaries](https://partner.steamgames.com/doc/webapi/ISteamUser#GetPlayerSummaries)。普通用户密钥可在 [Steam 社区](https://steamcommunity.com/dev/apikey)申请，使用前请阅读 [Web API 使用条款](https://steamcommunity.com/dev/apiterms)。密钥只随该接口的请求头发送。密钥无效时请更正配置，留空可恢复 XML。
+- 批量查询一次最多覆盖 100 个到期账号。仅在进程内暂存本批次的普通头像地址，使用后移除，最长保留两小时。动态头像自带静态备用图时会跳过普通头像请求。代理通过 `COACH_STEAM_PROXY` 配置。
+- `cosmetics/<SteamID>/meta.json` 记录上次检查时间和本地文件。内容地址不变且文件大小匹配时复用。普通图片上限 4 MiB，动画 PNG 头像框和视频上限 12 MiB。每个主账号每 24 小时最多检查一次。若收到 429，整队至少等待 15 分钟，连续限流时等待时间加倍，上限 24 小时。上游 `Retry-After` 更长时按上游要求等待。冷却时间写入 `cosmetics/.refresh.json`，重启后继续生效，比赛解析和 AI 不受此冷却限制。
+
 ## 备份和恢复
 
 等待正在处理的上传和报告完成，停止服务，备份实例的配置文件和完整数据目录。恢复时使用相同的运行方式、路径与目录权限。升级时保留 `instance/`，更新程序后运行原启动命令。请勿同时运行两个 worker 处理同一目录，也不要删除锁文件。

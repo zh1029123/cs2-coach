@@ -36,7 +36,7 @@ Steam 个人资料网址中 `/profiles/` 后的 17 位数字就是 SteamID64。�
 | 需求 | 设置 |
 | --- | --- |
 | AI 个人复盘 | 在实例 `.env` 填写 `OPENAI_API_KEY`、账户可用的 `COACH_OPENAI_MODEL`，将 `COACH_AUTO_ANALYSIS` 改为 `1` 后重新启动。需支持 Responses API 和结构化输出。新导入比赛的单场及完整十场报告会发送比赛数据并可能产生费用。 |
-| Steam 头像和装饰 | 设置 `COACH_STEAM_ASSETS=1`。后台将向 Steam 查询出现在比赛中的名单成员。 |
+| Steam 头像和装饰 | 启用 `COACH_STEAM_ASSETS=1` 后，后台为已参赛的名单主账号同步动态头像、头像框和迷你资料背景。普通头像可按需填写 [Steam Web API 用户密钥](deploy/README.md#steam-资料同步)。 |
 | 云端上传 | 局域网默认直传。公网中转需要独立收件服务和拉取进程，单机部署不启用这些服务。 |
 
 游戏标识、地图图标、雷达底图、武器图标和数字字体随项目安装，无需另行下载。CS2 Coach 是独立社区工具，与 Valve 无隶属关系。游戏素材权利归各自权利人所有，详见[素材来源](src/cs2_coach/static/ASSETS.md)。

@@ -1,11 +1,17 @@
 import json
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
+import threading
 
 import httpx
 import pytest
 
-from cs2_coach.cosmetics import (MEDIA_TYPES, account_id, asset_url, collect, download_asset,
-                                 parse_miniprofile, parse_profile, public_assets, retry_delay, steam_client)
+from cs2_coach import cosmetics
+from cs2_coach.cosmetics import public_assets, refresh_one_cosmetics
+from cs2_coach.service import Service
+from cs2_coach.steam_profiles import (COMMUNITY_IMAGES, EQUIPPED, MEDIA_TYPES, SUMMARIES, asset_url,
+                                      download_asset, equipped_urls, steam_client, summary_avatar_urls)
+from cs2_coach.storage import atomic_json
 
 SID = '76561198000001001'
 FRAME = 'https://shared.fastly.steamstatic.com/community_assets/images/items/2695270/c16abf65.png'
@@ -14,46 +20,6 @@ AVATAR = 'https://shared.fastly.steamstatic.com/community_assets/images/items/31
 AVATAR_STATIC = 'https://shared.fastly.steamstatic.com/community_assets/images/items/3186040/f7239a89.jpg'
 WEBM = 'https://shared.fastly.steamstatic.com/community_assets/images/items/579720/4ccb0ad7.webm'
 MP4 = 'https://shared.fastly.steamstatic.com/community_assets/images/items/579720/e7471198.mp4'
-
-PROFILE = f'''<html><body><script>var g_rgProfileData = {{"steamid":"{SID}"}};</script>
-<div class="playerAvatarAutoSizeInner">
-  <div class="profile_avatar_frame"><picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="{FRAME_STATIC}"></source>
-    <source srcset="{FRAME}"></source>
-    <img src="{FRAME}"></picture></div>
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="{AVATAR_STATIC}"></source>
-    <img srcset="{AVATAR}"></picture>
-</div></body></html>'''
-
-MINIPROFILE = f'''<div class="miniprofile_container">
-  <div class="miniprofile_nameplatecontainer">
-    <video class="miniprofile_nameplate" playsinline autoplay muted loop>
-      <source src="{WEBM}" type="video/webm"><source src="{MP4}" type="video/mp4"></video></div>
-  <div class="playersection_avatar_frame"><img src="{FRAME}"></div>
-  <div class="playersection_avatar border_color_offline"><img src="{AVATAR}"></div>
-</div>'''
-
-
-def test_account_id_conversion():
-    assert account_id(SID) == 39735273
-
-
-def test_parse_profile_and_miniprofile_keep_animated_sources():
-    profile = parse_profile(PROFILE, SID)
-    assert profile['avatar'] == (AVATAR, AVATAR_STATIC)
-    assert profile['frame'] == (FRAME, FRAME_STATIC)
-    mini = parse_miniprofile(MINIPROFILE)
-    assert mini['nameplate'] == {'webm': WEBM, 'mp4': MP4}
-    assert mini['frame'] == FRAME and mini['avatar'] == AVATAR
-
-
-def test_parse_profile_rejects_other_identity():
-    with pytest.raises(ValueError):
-        parse_profile(PROFILE, '76561198000000000')
-    with pytest.raises(ValueError):
-        parse_profile('<html>no profile data</html>', SID)
-
 
 def test_asset_url_allowlist():
     assert asset_url(FRAME) == FRAME
@@ -80,55 +46,6 @@ def test_download_asset_checks_type_and_size():
     with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b'GIF89a' + b'\x00' * (5 * 1024 * 1024)))) as client:
         with pytest.raises(ValueError):
             download_asset(AVATAR, client)
-
-
-def test_collect_downloads_every_available_asset():
-    png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 16
-    jpg = b'\xff\xd8\xff' + b'\x00' * 16
-    gif = b'GIF89a' + b'\x00' * 16
-    webm = b'\x1a\x45\xdf\xa3' + b'\x00' * 16
-    mp4 = b'\x00\x00\x00\x18ftypmp42' + b'\x00' * 16
-    pages = {f'/profiles/{SID}': PROFILE, f'/miniprofile/{account_id(SID)}': MINIPROFILE}
-    bodies = {FRAME: png, FRAME_STATIC: png, AVATAR: gif, AVATAR_STATIC: jpg, WEBM: webm, MP4: mp4}
-
-    def handler(request):
-        if request.url.path in pages:
-            return httpx.Response(200, text=pages[request.url.path])
-        return httpx.Response(200, content=bodies[str(request.url)])
-
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        assets = collect(SID, client)
-    assert set(assets) == {'avatar', 'avatar-static', 'frame', 'frame-static', 'nameplate'}
-    assert assets['avatar']['mime'] == 'image/gif' and assets['avatar']['animated'] is True
-    assert assets['frame']['bytes'] == len(png) and assets['nameplate']['extension'] == 'webm'
-
-
-def test_collect_keeps_profile_assets_when_miniprofile_is_rate_limited():
-    """迷你资料页被限流时（实测走加速器会 500/429），头像和头像框仍然要保存下来。"""
-    png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 16
-    jpg = b'\xff\xd8\xff' + b'\x00' * 16
-    gif = b'GIF89a' + b'\x00' * 16
-
-    def handler(request):
-        path = request.url.path
-        if path == f'/profiles/{SID}':
-            return httpx.Response(200, text=PROFILE)
-        if path.startswith('/miniprofile/'):
-            return httpx.Response(500, text='oops')
-        return httpx.Response(200, content=gif if path.endswith('.gif') else jpg if path.endswith('.jpg') else png)
-
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        assets = collect(SID, client)
-    assert set(assets) == {'avatar', 'avatar-static', 'frame', 'frame-static'}
-    assert 'nameplate' not in assets
-
-
-def test_every_player_is_refreshed_at_most_once_a_day():
-    """被限流或失败都不再反复重试：统一等一天。"""
-    assert retry_delay('complete') == 86400
-    assert retry_delay('throttled') == 86400
-    assert retry_delay('failed') == 86400
-    assert retry_delay('partial') == 86400
 
 
 def test_steam_client_uses_only_the_configured_proxy(tmp_path, monkeypatch):
@@ -197,44 +114,325 @@ def test_media_types_cover_every_supported_suffix():
     assert set(MEDIA_TYPES) == supported
 
 
-def test_refresh_is_throttled_between_players(tmp_path, monkeypatch):
-    import cs2_coach.cosmetics as cosmetics
-    from cs2_coach.service import Service, atomic_json
+SECOND = '76561198000001002'
+THIRD = '76561198000001003'
+PLAIN = 'https://avatars.fastly.steamstatic.com/example_full.jpg'
+PNG = b'\x89PNG\r\n\x1a\n'
+JPEG = b'\xff\xd8\xfftest'
+GIF = b'GIF89a-test'
+VIDEO = b'\x1a\x45\xdf\xa3test'
+EQUIPMENT = {
+    'avatar_frame': {'image_small': FRAME.removeprefix(COMMUNITY_IMAGES),
+                     'image_large': FRAME_STATIC.removeprefix(COMMUNITY_IMAGES)},
+    'animated_avatar': {'image_small': AVATAR.removeprefix(COMMUNITY_IMAGES),
+                        'image_large': AVATAR_STATIC.removeprefix(COMMUNITY_IMAGES)},
+    'mini_profile_background': {'movie_webm': WEBM.removeprefix(COMMUNITY_IMAGES),
+                                'movie_mp4': MP4.removeprefix(COMMUNITY_IMAGES)},
+}
+BODIES = {AVATAR: GIF, AVATAR_STATIC: JPEG, FRAME: PNG+b'acTL', FRAME_STATIC: PNG,
+          WEBM: VIDEO, PLAIN: JPEG}
 
-    service = Service(tmp_path, data_dir=tmp_path)
-    key = 'a' * 64
-    atomic_json(service.job_path(key), {'id': key, 'status': 'complete',
-                                       'players': [{'steamid': SID, 'status': 'complete'}]})
 
+def _fixture(tmp_path, *ids):
+    s = Service(tmp_path)
+    key = 'b' * 64
+    atomic_json(s.job_path(key), {'id': key, 'status': 'complete',
+                                  'players': [{'steamid': i, 'status': 'complete'} for i in ids]})
+    atomic_json(s.data / 'roster.json', {'known_steamids': list(ids)})
+    return s
+
+
+def _mock(monkeypatch, handler):
+    def client(*args, **kwargs):
+        return httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(cosmetics, 'steam_client', client)
+
+
+def _marker(service, sid=SID):
+    return service.data / 'cosmetics' / sid / 'meta.json'
+
+
+def _metadata(service, sid=SID):
+    return json.loads(_marker(service, sid).read_bytes())
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    class Clock(datetime):
+        current = datetime(2026, 1, 5, tzinfo=timezone.utc)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+    monkeypatch.setattr(cosmetics, 'datetime', Clock)
+    return Clock
+
+
+def test_equipped_web_api_prefers_moving_images_and_mini_profile_video():
+    def handler(request):
+        assert str(request.url) == EQUIPPED + '?steamid=' + SID
+        assert 'x-webapi-key' not in request.headers
+        return httpx.Response(200, json={'response': {**EQUIPMENT, 'profile_background': {'image_large': 'unused'}}})
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert equipped_urls(SID, client) == {'avatar': AVATAR, 'avatar-static': AVATAR_STATIC,
+                                               'frame': FRAME, 'frame-static': FRAME_STATIC, 'nameplate': WEBM}
+    alternate = {'response': {'animated_avatar': {}, 'avatar_frame': {},
+                               'mini_profile_background': {'movie_mp4': MP4.removeprefix(COMMUNITY_IMAGES)}}}
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=alternate))) as client:
+        assert equipped_urls(SID, client) == {'nameplate': MP4}
+
+
+@pytest.mark.parametrize('body', [
+    {}, {'response': []}, {'response': {'error': 'unavailable'}},
+    {'response': {'animated_avatar': {'image_large': 'items/1/no-original.jpg'}}},
+    {'response': {'avatar_frame': {'image_small': 'https://example.org/image.png'}}},
+    {'response': {'mini_profile_background': {'movie_mp4': 'items/1/../invalid.mp4'}}},
+])
+def test_unusable_equipment_cannot_be_mistaken_for_an_empty_profile(body):
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=body))) as client:
+        with pytest.raises(ValueError):
+            equipped_urls(SID, client)
+
+
+def test_large_animated_frames_get_a_separate_bounded_allowance():
+    def load(payload, frame):
+        with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=payload))) as client:
+            return download_asset(FRAME, client, frame=frame)
+    size = 5 * 1024 * 1024
+    animated = PNG + b'acTL' + bytes(size)
+    assert load(animated, True)[0] == animated
+    for body, frame in [(animated, False), (PNG + bytes(size), True), (PNG + b'acTL' + bytes(13*1024*1024), True)]:
+        with pytest.raises(ValueError):
+            load(body, frame)
+
+
+def test_unchanged_urls_skip_downloads_but_a_truncated_asset_is_repaired(tmp_path, monkeypatch, clock):
+    service = _fixture(tmp_path, SID)
+    requests = []
+
+    def handler(r):
+        assert 'x-webapi-key' not in r.headers
+        requests.append(str(r.url).split('?')[0])
+        if r.url.host == 'api.steampowered.com':
+            return httpx.Response(200, json={'response': EQUIPMENT})
+        return httpx.Response(200, content=BODIES[str(r.url)])
+
+    _mock(monkeypatch, handler)
+    refresh_one_cosmetics(service, api_key='test')
+    assert len(requests) == 6 and set(requests) == {EQUIPPED, AVATAR, AVATAR_STATIC, FRAME, FRAME_STATIC, WEBM}
+    meta = _metadata(service)
+    assert meta['status'] == 'complete'
+    assert {k for k, v in meta['assets'].items() if v['animated']} == {'avatar', 'frame', 'nameplate'}
+    assert (service.data / 'avatars' / f'{SID}.jpg').read_bytes() == JPEG
+    requests.clear()
+    clock.current += timedelta(hours=23)
+    refresh_one_cosmetics(service)
+    assert not requests
+    clock.current += timedelta(hours=1)
+    refresh_one_cosmetics(service)
+    assert requests == [EQUIPPED]
+    (_marker(service).parent / 'nameplate.webm').write_bytes(b'')
+    clock.current += timedelta(days=1)
+    refresh_one_cosmetics(service)
+    assert requests == [EQUIPPED, EQUIPPED, WEBM]
+    assert (_marker(service).parent / 'nameplate.webm').read_bytes() == VIDEO
+
+
+def test_xml_compatibility_avoids_html_and_duplicate_image_requests(tmp_path, monkeypatch):
+    service = _fixture(tmp_path, SID)
     calls = []
 
-    def fake_collect(sid, client, report=None):
-        calls.append(sid)
-        raise RuntimeError('blocked in test')
+    def handler(r):
+        calls.append(str(r.url))
+        if r.url.host == 'api.steampowered.com':
+            return httpx.Response(200, json={'response': {'avatar_frame': {}, 'animated_avatar': {}}})
+        if r.url.host == 'steamcommunity.com':
+            return httpx.Response(200, text=f'<profile><steamID64>{SID}</steamID64><avatarFull>{PLAIN}</avatarFull></profile>')
+        return httpx.Response(200, content=JPEG)
+    _mock(monkeypatch, handler)
+    refresh_one_cosmetics(service)
+    assert calls == [EQUIPPED + '?steamid=' + SID, f'https://steamcommunity.com/profiles/{SID}/?xml=1', PLAIN]
+    assert (service.data / 'avatars' / f'{SID}.jpg').read_bytes() == JPEG
+    assert _metadata(service)['status'] == 'complete'
 
-    monkeypatch.setattr(cosmetics, 'collect', fake_collect)
-    cosmetics.refresh_one_cosmetics(service)
-    cosmetics.refresh_one_cosmetics(service)  # 20s 间隔内不再发起请求
-    assert calls == [SID]
-    marker = json.loads((tmp_path / 'cosmetics' / SID / 'meta.json').read_text(encoding='utf-8'))
-    assert marker['status'] == 'failed' and marker['assets'] == {}
+
+def test_with_key_worker_batches_only_due_participants_and_never_sends_key_to_cdn(tmp_path, monkeypatch, clock):
+    service = _fixture(tmp_path, SID, SECOND, THIRD)
+    atomic_json(service.data / 'reference/identities.json', {'aliases': {THIRD: SID}})
+    monkeypatch.setenv('COACH_STEAM_WEB_API_KEY', 'synthetic-test')
+    monkeypatch.setenv('COACH_STEAM_ASSETS', '1')
+    monkeypatch.setattr(service, 'tick', lambda *args, **kwargs: None)
+    calls = []
+
+    def handler(r):
+        url = str(r.url)
+        calls.append(url.split('?')[0])
+        assert 'synthetic-test' not in url and THIRD not in url
+        if url.startswith(SUMMARIES):
+            assert r.headers['x-webapi-key'] == 'synthetic-test'
+            assert r.url.params['steamids'] == SID + ',' + SECOND
+            return httpx.Response(200, json={'response': {'players': [
+                {'steamid': i, 'avatarfull': PLAIN} for i in (SECOND, SID, THIRD)]}})
+        assert 'x-webapi-key' not in r.headers
+        if url.startswith(EQUIPPED):
+            return httpx.Response(200, json={'response': {}})
+        assert url == PLAIN
+        return httpx.Response(200, content=JPEG)
+
+    _mock(monkeypatch, handler)
+    service.analysis_cycle(threading.Event())
+    service.analysis_cycle(threading.Event())
+    assert len(calls) == 3
+    clock.current += timedelta(seconds=61)
+    service.analysis_cycle(threading.Event())
+    assert calls == [EQUIPPED, SUMMARIES, PLAIN, EQUIPPED, PLAIN]
+    assert not _marker(service, THIRD).exists()
+    for sid in (SID, SECOND):
+        assert _metadata(service, sid)['status'] == 'complete'
+        assert b'synthetic-test' not in _marker(service, sid).read_bytes()
 
 
-def test_refresh_skips_teammates_outside_the_roster(tmp_path, monkeypatch):
-    import cs2_coach.cosmetics as cosmetics
-    from cs2_coach.presentation import refresh_one_avatar
-    from cs2_coach.service import Service, atomic_json
+def test_web_key_does_not_follow_redirect_or_fall_back_on_permission_error():
+    requests = []
+    def redirect(r):
+        requests.append(r.url.host)
+        return httpx.Response(302, headers={'Location': 'https://example.org/'})
+    with httpx.Client(transport=httpx.MockTransport(redirect), follow_redirects=True) as client:
+        with pytest.raises(httpx.HTTPStatusError):
+            summary_avatar_urls([SID], client, 'synthetic')
+    assert requests == ['api.steampowered.com']
 
-    service = Service(tmp_path, data_dir=tmp_path)
-    key = 'a' * 64
+
+def test_worker_eligibility_and_legacy_daily_limit(tmp_path, monkeypatch, clock):
+    service = _fixture(tmp_path, SID, SECOND, THIRD)
+    absent = '76561198000001004'
+    key = 'b' * 64
     atomic_json(service.job_path(key), {'id': key, 'status': 'complete', 'players': [
-        {'steamid': SID, 'status': 'complete'},
-        {'steamid': '76561198000000009', 'status': 'teammate'},
-        {'steamid': '76561198000000010', 'status': 'absent'}]})
-    calls = []
-    monkeypatch.setattr(cosmetics, 'collect', lambda sid, client, report=None: calls.append(('cosmetics', sid)) or {})
-    monkeypatch.setattr('cs2_coach.presentation.download_avatar', lambda sid, client: calls.append(('avatar', sid)) or b'\xff\xd8\xff')
+        {'steamid': SID, 'status': 'complete'}, {'steamid': SECOND, 'status': 'teammate'},
+        {'steamid': THIRD, 'status': 'complete'}, {'steamid': absent, 'status': 'absent'}]})
+    atomic_json(service.data / 'roster.json', {'known_steamids': [SID, SECOND, absent]})
+    earlier = clock.current - timedelta(hours=15)
+    atomic_json(service.data / 'avatars' / f'{SID}.json', {'checked_at': earlier.isoformat(), 'status': 'failed'})
+    assert cosmetics._due_players(service, clock.current) == []
+    clock.current += timedelta(hours=9)
+    assert cosmetics._due_players(service, clock.current) == [SID]
 
-    cosmetics.refresh_one_cosmetics(service)
-    refresh_one_avatar(service)
-    assert [sid for _, sid in calls] == [SID, SID]   # 两个任务都只处理名单内玩家
+
+@pytest.mark.parametrize('source', ['equipment', 'cdn', 'xml', 'summary'])
+def test_any_429_stops_the_whole_refresh_and_survives_restart(tmp_path, monkeypatch, clock, source):
+    service = _fixture(tmp_path, SID, SECOND)
+    calls = []
+    old = _marker(service)
+    atomic_json(old, {'assets': {'nameplate': {'extension': 'webm'}}})
+    (old.parent / 'nameplate.webm').write_bytes(VIDEO)
+    def handler(r):
+        calls.append(r.url.host)
+        if str(r.url).startswith(EQUIPPED) and source != 'equipment':
+            return httpx.Response(200, json={'response': EQUIPMENT if source == 'cdn' else {}})
+        return httpx.Response(429, headers={'Retry-After': '3600'})
+    _mock(monkeypatch, handler)
+    refresh_one_cosmetics(service, api_key='synthetic' if source == 'summary' else '')
+    assert _metadata(service)['status'] == 'throttled'
+    assert public_assets(service.data, SID) == {'nameplate': f'/cosmetics/{SID}/nameplate.webm'}
+    assert len(calls) == (1 if source == 'equipment' else 2)
+    calls.clear()
+    clock.current += timedelta(minutes=59)
+    restarted = Service(tmp_path)
+    refresh_one_cosmetics(restarted)
+    assert not calls
+    clock.current += timedelta(minutes=1)
+    refresh_one_cosmetics(restarted, api_key='synthetic' if source == 'summary' else '')
+    assert len(calls) == (1 if source == 'equipment' else 2)
+    assert _metadata(service, SECOND)['status'] == 'throttled'
+    assert cosmetics._due_players(restarted, clock.current) == []
+
+
+def test_retry_after_supports_http_dates_and_expanding_global_cooldown(clock):
+    now = clock.current
+    for value, count, sec in [('broken', 1, 900), ('0', 2, 1800), ('5', 12, 86400),
+                              (format_datetime(now + timedelta(hours=30)), 1, 108000)]:
+        r = httpx.Response(429, headers={'Retry-After': value})
+        assert cosmetics._cooldown(r, now, count) == now + timedelta(seconds=sec)
+
+
+def test_partial_asset_failures_keep_previous_video_and_still_install_the_frame(tmp_path, monkeypatch):
+    service = _fixture(tmp_path, SID)
+    old = _marker(service)
+    atomic_json(old, {'assets': {'nameplate': {'extension': 'webm'}}})
+    (old.parent / 'nameplate.webm').write_bytes(VIDEO)
+    def handler(r):
+        if str(r.url).startswith(EQUIPPED):
+            return httpx.Response(200, json={'response': EQUIPMENT})
+        if str(r.url) == WEBM:
+            return httpx.Response(503)
+        return httpx.Response(200, content=BODIES[str(r.url)])
+    _mock(monkeypatch, handler)
+    refresh_one_cosmetics(service)
+    meta = _metadata(service)
+    assert meta['status'] == 'partial'
+    assert meta['assets']['frame']['animated']
+    assert (old.parent / 'nameplate.webm').read_bytes() == VIDEO
+
+
+def test_bad_web_key_does_not_trigger_xml_or_expose_secrets(tmp_path, monkeypatch):
+    service = _fixture(tmp_path, SID)
+    key = 'synthetic-test'
+    calls = []
+    def handler(r):
+        calls.append(str(r.url).split('?')[0])
+        if str(r.url).startswith(EQUIPPED):
+            return httpx.Response(200, json={'response': {}})
+        return httpx.Response(403, text='not authorized ' + key)
+    _mock(monkeypatch, handler)
+    refresh_one_cosmetics(service, api_key=key)
+    assert calls == [EQUIPPED, SUMMARIES]
+    assert _metadata(service)['skipped'] == {'avatar': 'HTTP 403'}
+    assert key not in _marker(service).read_text()
+
+
+def test_stale_or_other_player_summary_cannot_be_used_as_this_players_avatar():
+    response = {'response': {'players': [{'steamid': THIRD, 'avatarfull': PLAIN},
+                                         {'steamid': SID, 'avatarfull': 'https://example.com/avatar.jpg'}]}}
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=response))) as client:
+        assert summary_avatar_urls([SID], client, 'synthetic') == {}
+        with pytest.raises(ValueError):
+            summary_avatar_urls([SID]*101, client, 'synthetic')
+
+
+def test_unavailable_equipment_preserves_existing_media_and_checks_once_a_day(tmp_path, monkeypatch, clock):
+    service = _fixture(tmp_path, SID)
+    folder = _marker(service).parent
+    atomic_json(_marker(service), {'assets': {'avatar': {'extension': 'gif', 'animated': True}}})
+    (folder / 'avatar.gif').write_bytes(GIF)
+    calls = []
+    def handler(r):
+        calls.append(str(r.url))
+        return httpx.Response(503)
+    _mock(monkeypatch, handler)
+    refresh_one_cosmetics(service)
+    clock.current += timedelta(hours=23)
+    refresh_one_cosmetics(Service(tmp_path))
+    assert len(calls) == 1 and _metadata(service)['status'] == 'failed'
+    assert public_assets(service.data, SID)['avatar'].endswith('avatar.gif')
+    assert (folder / 'avatar.gif').read_bytes() == GIF
+    clock.current += timedelta(hours=1)
+    refresh_one_cosmetics(service)
+    assert len(calls) == 2
+
+
+def test_unavailable_equipment_can_still_supply_first_plain_avatar(tmp_path, monkeypatch):
+    service = _fixture(tmp_path, SID)
+
+    def handler(r):
+        if str(r.url).startswith(EQUIPPED):
+            return httpx.Response(503)
+        if str(r.url) == f'https://steamcommunity.com/profiles/{SID}/?xml=1':
+            return httpx.Response(200, text=f'<profile><steamID64>{SID}</steamID64><avatarFull>{PLAIN}</avatarFull></profile>')
+        assert str(r.url) == PLAIN
+        return httpx.Response(200, content=JPEG)
+
+    _mock(monkeypatch, handler)
+    refresh_one_cosmetics(service)
+    assert _metadata(service)['status'] == 'partial'
+    assert _metadata(service)['skipped'] == {'equipment': 'HTTP 503'}
+    assert (service.data / 'avatars' / f'{SID}.jpg').read_bytes() == JPEG
