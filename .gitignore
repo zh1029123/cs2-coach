@@ -1,0 +1,70 @@
+# Python and packaging
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.uv-cache/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Demos, logs, databases and runtime output
+*.[dD][eE][mM]
+*.[dD][eE][mM].*
+*.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.duckdb
+*.duckdb.*
+logs/
+tmp/
+data/**
+!data/**/
+!data/**/.gitkeep
+!data/README.md
+/instance/
+/cs2-coach-public*.zip
+/.aws/
+/.codex/
+/.agents/
+# Site-specific artwork and private movement-derived backgrounds.
+/src/cs2_coach/static/maps/heat/*.webp
+
+# Authentication exports and private Git backups
+*.bundle
+*.p12
+*.pfx
+.netrc
+credentials.json
+auth.json

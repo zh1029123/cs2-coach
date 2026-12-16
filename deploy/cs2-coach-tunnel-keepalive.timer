@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep the public frp tunnel warm every 30 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit=cs2-coach-tunnel-keepalive.service
+
+[Install]
+WantedBy=timers.target

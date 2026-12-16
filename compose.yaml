@@ -1,0 +1,26 @@
+services:
+  coach:
+    build: .
+    platform: linux/amd64
+    init: true
+    user: "${COACH_DEPLOY_UID:?run bash deploy.sh}:${COACH_DEPLOY_GID:?run bash deploy.sh}"
+    ports:
+      - "${COACH_BIND_HOST:-127.0.0.1}:${COACH_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ./instance/data
+        target: /app/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./instance/.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp:mode=1777]
+    restart: unless-stopped
+    stop_grace_period: 11m

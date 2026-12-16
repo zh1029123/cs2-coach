@@ -1,0 +1,5 @@
+#!/bin/sh
+# Check all reachable history so earlier commits cannot bypass current-file checks.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+exec python3 scripts/check_git_privacy.py --history

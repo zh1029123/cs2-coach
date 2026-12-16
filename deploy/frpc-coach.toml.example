@@ -1,0 +1,12 @@
+# Standalone public HTTP forwarding. No change to existing frpc mappings.
+serverAddr = "203.0.113.10"
+serverPort = 7000
+# Must match the frps side, which has tcp_mux disabled.
+transport.tcpMux = false
+
+[[proxies]]
+name = "cs2-coach-public"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8000
+remotePort = 48237

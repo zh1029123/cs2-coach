@@ -1,0 +1,9 @@
+# Domain and bcrypt hash supplied to Caddy through its environment.
+# Do not expose this file with a file_server directive.
+{$COACH_DOMAIN} {
+    basic_auth {
+        squad {$COACH_PASSWORD_HASH}
+    }
+    reverse_proxy 127.0.0.1:8000
+    header X-Robots-Tag "noindex, nofollow"
+}

@@ -1,0 +1,11 @@
+{
+  "upstream": "https://github.com/LaihoE/demoparser",
+  "revision": "2d0f3b3a55d9830bef296e3f0003973fccf17849",
+  "version": "0.42.0+coach.3",
+  "wheel": "demoparser2-0.42.0+coach.3-cp312-abi3-manylinux_2_34_x86_64.whl",
+  "sha256": "5b119bddb31b98656375d9f25a37ee10e464c26617ecd73fbb9cd492b4c4c3d8",
+  "handle_reference": "https://github.com/markus-wa/demoinfocs-golang/blob/master/pkg/demoinfocs/constants/constants.go",
+  "rust": "1.99.1",
+  "maturin": "1.15.0",
+  "fixed8_backport": "https://github.com/LaihoE/demoparser/pull/375"
+}

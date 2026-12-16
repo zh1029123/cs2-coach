@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN" data-accent="$accent">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#102c43">
+  <title>$name · CS2 战绩</title>
+  <link rel="icon" href="$icon">
+  <link rel="stylesheet" href="/static/app.css?v=20261216-1">
+  <link rel="stylesheet" href="/static/settings.css?v=20261216-1">
+  <script defer src="/static/navigation.js?v=20261216-1"></script>
+  <script defer src="/static/app.js?v=20261216-1"></script>
+  <script defer src="/static/player-stats.js?v=20261216-1"></script>
+  <script defer src="/static/map-view.js?v=20261216-1"></script>
+  <script defer src="/static/cross-report.js?v=20261216-1"></script>
+  <script defer src="/static/settings.js?v=20261216-1"></script>
+  <script defer src="/static/boot.js?v=20261216-1"></script>
+</head>
+<body data-setup="$setup" data-local="$local" data-analysis="$analysis" data-slump-label="$slump_label"
+      data-map-icons="$map_icons" data-weapon-icons="$weapon_icons" data-heat-images="$heat_images">
+  <header class="top">
+    <a class="brand" href="#/matches" title="$name">$game_mark<span class="team-brand" data-fit="$logo_fit">$team_label</span></a>
+    <span class="header-caption">$caption</span>
+  </header>
+  <main id="app" aria-live="polite"><div class="empty">正在读取比赛记录…</div></main>
+  <nav class="bottom" aria-label="主导航">
+    <a id="nav-matches" href="#/matches"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 9v11"/></svg>比赛</a>
+    <a id="nav-players" href="#/players"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M17 5a3.5 3.5 0 0 1 0 6.5M19 15q3 1 3 5"/></svg>玩家</a>
+    <a id="nav-upload" href="#/upload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M3 15v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></svg>上传</a>
+  </nav>
+</body>
+</html>

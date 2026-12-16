@@ -1,0 +1,461 @@
+diff --git a/src/csgoproto/Cargo.toml b/src/csgoproto/Cargo.toml
+index d614b98..ff511ce 100644
+--- a/src/csgoproto/Cargo.toml
++++ b/src/csgoproto/Cargo.toml
+@@ -1,4 +1,5 @@
+ [package]
++build = false
+ name = "csgoproto"
+ version = "0.1.5"
+ authors = ["Laiho"]
+diff --git a/src/parser/Cargo.toml b/src/parser/Cargo.toml
+index 00d2269..662bb80 100644
+--- a/src/parser/Cargo.toml
++++ b/src/parser/Cargo.toml
+@@ -1,4 +1,5 @@
+ [package]
++build = false
+ name = "parser"
+ version = "0.1.1"
+ edition = "2021"
+diff --git a/src/parser/src/first_pass/prop_controller.rs b/src/parser/src/first_pass/prop_controller.rs
+index 365e928..0aa7eb4 100644
+--- a/src/parser/src/first_pass/prop_controller.rs
++++ b/src/parser/src/first_pass/prop_controller.rs
+@@ -9,7 +9,7 @@ use crate::second_pass::parser_settings::SpecialIDs;
+ use crate::second_pass::variants::Variant;
+ use ahash::AHashMap;
+
+-pub const PLAYER_ENTITY_HANDLE_MISSING: i32 = 2047;
++pub const PLAYER_ENTITY_HANDLE_MISSING: i32 = 16383;
+ pub const SPECTATOR_TEAM_NUM: u32 = 1;
+ pub const BUTTONS_BASEID: u32 = 100000;
+ pub const NORMAL_PROP_BASEID: u32 = 1000;
+@@ -22,6 +22,7 @@ pub const INVENTORY_ID: u32 = 100000000;
+ pub const IS_ALIVE_ID: u32 = 100000001;
+ pub const GAME_TIME_ID: u32 = 100000002;
+ pub const ENTITY_ID_ID: u32 = 100000003;
++pub const ENTITY_SERIAL_ID: u32 = 100000200;
+ pub const VELOCITY_X_ID: u32 = 100000004;
+ pub const VELOCITY_Y_ID: u32 = 100000005;
+ pub const VELOCITY_Z_ID: u32 = 100000006;
+diff --git a/src/parser/src/first_pass/sendtables.rs b/src/parser/src/first_pass/sendtables.rs
+index 9aaf1a7..8a2bb8c 100644
+--- a/src/parser/src/first_pass/sendtables.rs
++++ b/src/parser/src/first_pass/sendtables.rs
+@@ -233,6 +233,16 @@ impl<'a> FirstPassParser<'a> {
+         if field.encoder == "qangle_precise" {
+             field.decoder = QanglePresDecoder;
+         }
++        // CS2 14197 (2026-11-11) sends 8-bit fields (uint8, int8, 8-bit enums, also inside
++        // arrays and vectors) with the "fixed8" encoder: one raw byte instead of a varint.
++        // Only the element decoder changes; vector lengths stay varints (VectorField always uses UnsignedDecoder).
++        if field.encoder == "fixed8" {
++            field.decoder = match field.decoder {
++                SignedDecoder => Fixed8SignedDecoder,
++                Unsigned64Decoder => Fixed8Unsigned64Decoder,
++                _ => Fixed8Decoder,
++            };
++        }
+         field.field_type = ft;
+         Ok(field)
+     }
+diff --git a/src/parser/src/maps.rs b/src/parser/src/maps.rs
+index b90eb2b..41920f3 100644
+--- a/src/parser/src/maps.rs
++++ b/src/parser/src/maps.rs
+@@ -186,6 +186,7 @@ pub static BUTTONMAP: phf::Map<&'static str, u64> = phf_map! {
+
+ pub static CUSTOM_PLAYER_PROP_IDS: phf::Map<&'static str, u32> = phf_map! {
+     "entity_id" => ENTITY_ID_ID,
++    "entity_serial" => ENTITY_SERIAL_ID,
+     "user_id"=> USERID_ID,
+     "X"=> PLAYER_X_ID,
+     "Y"=> PLAYER_Y_ID,
+@@ -526,6 +527,7 @@ pub static TYPEHM: phf::Map<&'static str, PropType> = phf_map! {
+     "CCSPlayerController.CCSPlayerController_DamageServices.CDamageRecord.m_killType" => PropType::Controller,
+     "CCSPlayerController.m_iPing"=> PropType::Controller,
+     "entity_id" => PropType::Custom,
++    "entity_serial" => PropType::Custom,
+     "CCSPlayerPawn.CCSPlayer_ItemServices.m_bHasDefuser" => PropType::Player,
+     "CCSPlayerPawn.CCSPlayer_ItemServices.m_bHasHelmet" => PropType::Player,
+     "CCSPlayerPawn.m_MoveCollide" => PropType::Player,
+@@ -909,6 +911,7 @@ pub static FRIENDLY_NAMES_MAPPING: phf::Map<&'static str, &'static str> = phf_ma
+     "aim_punch_angle" => "CCSPlayerPawn.m_aimPunchAngle",
+     "aim_punch_angle_vel" => "CCSPlayerPawn.m_aimPunchAngleVel",
+     "entity_id" => "entity_id",
++    "entity_serial" => "entity_serial",
+     "is_alive"=>"is_alive",
+     "agent_skin" => "agent_skin",
+     "rank" => "CCSPlayerController.m_iCompetitiveRanking",
+diff --git a/src/parser/src/second_pass/collect_data.rs b/src/parser/src/second_pass/collect_data.rs
+index cd8f863..355544c 100644
+--- a/src/parser/src/second_pass/collect_data.rs
++++ b/src/parser/src/second_pass/collect_data.rs
+@@ -75,6 +75,8 @@ impl<'a> SecondPassParser<'a> {
+         // iterate every player and every wanted prop name
+         // if either one is missing then push None to output
+         for (entity_id, player) in &self.players {
++            // Anonymous BOTs are evidence-only and require an explicit SteamID-0 query.
++            if player.steamid == Some(0) && !self.wanted_players.contains(&0) { continue; }
+             // iterate every wanted prop state
+             // if any prop's state for this tick is not the wanted state, dont extract info from tick
+             for wanted_prop_state_info in &self.prop_controller.wanted_prop_state_infos {
+@@ -249,7 +251,7 @@ impl<'a> SecondPassParser<'a> {
+             None => return Err(PropCollectionError::GrenadeOwnerIdNotSet),
+         };
+         match self.get_prop_from_ent(&owner_id, entity_id) {
+-            Ok(Variant::U32(prop)) => Ok(prop & 0x7FF),
++            Ok(Variant::U32(prop)) => Ok(prop & 0x3FFF),
+             Ok(_) => return Err(PropCollectionError::GrenadeOwnerIdPropIncorrectVariant),
+             Err(e) => return Err(e),
+         }
+@@ -493,6 +495,8 @@ impl<'a> SecondPassParser<'a> {
+             INVENTORY_AS_IDS_ID => self.find_my_inventory_as_ids(entity_id),
+             INVENTORY_AS_IDS_BITMASK => self.find_my_inventory_as_bitmask(entity_id),
+             ENTITY_ID_ID => Ok(Variant::I32(*entity_id)),
++            ENTITY_SERIAL_ID => self.entities.get(*entity_id as usize).and_then(|e| e.as_ref())
++                .map(|e| Variant::U32(e.serial)).ok_or(PropCollectionError::GetPropFromEntEntityNotFound),
+             IS_ALIVE_ID => self.find_is_alive(entity_id),
+             USERID_ID => self.get_userid(player),
+             IS_AIRBORNE_ID => self.find_is_airborne(player),
+@@ -511,6 +515,7 @@ impl<'a> SecondPassParser<'a> {
+         }
+     }
+     pub fn get_userid(&self, player: &PlayerMetaData) -> Result<Variant, PropCollectionError> {
++        if player.steamid == Some(0) { return Err(PropCollectionError::UseridNotFound); }
+         for (_, st_player) in &self.stringtable_players {
+             if player.steamid == Some(st_player.steamid) {
+                 return Ok(Variant::I32(st_player.userid));
+@@ -554,7 +559,7 @@ impl<'a> SecondPassParser<'a> {
+             return match self.get_prop_from_ent(&p, &eid) {
+                 Ok(Variant::U32(weap_handle)) => {
+                     // Could be more specific
+-                    let weapon_entity_id = (weap_handle & 0x7FF) as i32;
++                    let weapon_entity_id = (weap_handle & 0x3FFF) as i32;
+                     self.find_stickers(&weapon_entity_id)
+                 }
+                 Ok(_) => Err(PropCollectionError::WeaponHandleIncorrectVariant),
+@@ -1010,7 +1015,7 @@ impl<'a> SecondPassParser<'a> {
+         if let Some(c4ent) = self.c4_entity_id {
+             if let Some(id) = self.prop_controller.special_ids.h_owner_entity {
+                 if let Ok(Variant::U32(u)) = self.get_prop_from_ent(&id, &c4ent) {
+-                    return Some((u & 0x7FF) as i32);
++                    return Some((u & 0x3FFF) as i32);
+                 }
+             }
+         }
+@@ -1064,7 +1069,7 @@ impl<'a> SecondPassParser<'a> {
+         };
+         return match self.get_prop_from_ent(&p, player_entid) {
+             Ok(Variant::U32(weap_handle)) => {
+-                let weapon_entity_id = (weap_handle & 0x7FF) as i32;
++                let weapon_entity_id = (weap_handle & 0x3FFF) as i32;
+                 self.find_weapon_skin_id(&weapon_entity_id)
+             }
+             Ok(_) => Err(PropCollectionError::WeaponHandleIncorrectVariant),
+@@ -1092,7 +1097,7 @@ impl<'a> SecondPassParser<'a> {
+         };
+         return match self.get_prop_from_ent(&p, player_entid) {
+             Ok(Variant::U32(weap_handle)) => {
+-                let weapon_entity_id = (weap_handle & 0x7FF) as i32;
++                let weapon_entity_id = (weap_handle & 0x3FFF) as i32;
+                 self.find_weapon_skin(&weapon_entity_id)
+             }
+             Ok(_) => Err(PropCollectionError::WeaponHandleIncorrectVariant),
+@@ -1155,7 +1160,7 @@ impl<'a> SecondPassParser<'a> {
+         match self.get_prop_from_ent(&p, player_entid) {
+             Ok(Variant::U32(weap_handle)) => {
+                 // Could be more specific
+-                let weapon_entity_id = (weap_handle & 0x7FF) as i32;
++                let weapon_entity_id = (weap_handle & 0x3FFF) as i32;
+                 match self.get_prop_from_ent(&prop, &weapon_entity_id) {
+                     Ok(p) => Ok(p),
+                     Err(e) => match e {
+@@ -1242,15 +1247,18 @@ impl<'a> SecondPassParser<'a> {
+             };
+             let player_entid = match self.prop_controller.special_ids.player_pawn {
+                 Some(id) => match self.get_prop_from_ent(&id, entity_id) {
+-                    Ok(Variant::U32(handle)) => Some((handle & 0x7FF) as i32),
++                    Ok(Variant::U32(handle)) => Some((handle & 0x3FFF) as i32),
+                     Ok(_) => return Err(DemoParserError::IncorrectMetaDataProp),
+                     Err(_) => None,
+                 },
+                 _ => None,
+             };
+             if let Some(e) = player_entid {
+-                if e != PLAYER_ENTITY_HANDLE_MISSING && steamid != Some(0) && team_num != Some(SPECTATOR_TEAM_NUM) {
+-                    match self.should_remove(steamid) {
++                if e != PLAYER_ENTITY_HANDLE_MISSING && team_num != Some(SPECTATOR_TEAM_NUM) {
++                    match if steamid == Some(0) {
++                        self.players.iter().find_map(|(eid, p)|
++                            (p.steamid == Some(0) && p.controller_entid == Some(*entity_id)).then_some(*eid))
++                    } else { self.should_remove(steamid) } {
+                         Some(eid) => {
+                             self.players.remove(&eid);
+                         }
+diff --git a/src/parser/src/second_pass/decoder.rs b/src/parser/src/second_pass/decoder.rs
+index 55aeb6f..9fef92c 100644
+--- a/src/parser/src/second_pass/decoder.rs
++++ b/src/parser/src/second_pass/decoder.rs
+@@ -21,6 +21,9 @@ pub enum Decoder {
+     FloatCoordDecoder,
+     FloatSimulationTimeDecoder,
+     Fixed64Decoder,
++    Fixed8Decoder,
++    Fixed8SignedDecoder,
++    Fixed8Unsigned64Decoder,
+     QanglePitchYawDecoder,
+     Qangle3Decoder(u8),
+     QangleVarDecoder,
+@@ -57,6 +60,11 @@ impl<'a> Bitreader<'a> {
+             VectorNormalDecoder => Ok(Variant::VecXYZ(self.decode_normal_vec()?)),
+             Unsigned64Decoder => Ok(Variant::U64(self.read_varint_u_64()?)),
+             Fixed64Decoder => Ok(Variant::U64(self.decode_uint64()?)),
++            // "fixed8" encoder: one raw byte instead of a varint. Each variant keeps the
++            // Variant type the field had before it got the encoder.
++            Fixed8Decoder => Ok(Variant::U32(self.read_nbits(8)?)),
++            Fixed8SignedDecoder => Ok(Variant::I32(self.read_nbits(8)? as u8 as i8 as i32)),
++            Fixed8Unsigned64Decoder => Ok(Variant::U64(self.read_nbits(8)? as u64)),
+             VectorFloatCoordDecoder => Ok(Variant::VecXYZ(self.decode_vector_float_coord()?)),
+             AmmoDecoder => Ok(Variant::U32(self.decode_ammo()?)),
+             QanglePresDecoder => Ok(Variant::VecXYZ(self.decode_qangle_variant_pres()?)),
+@@ -411,6 +419,22 @@ impl QuantalizedFloat {
+
+ #[cfg(test)]
+ mod tests {
++    use super::*;
++    #[test]
++    fn fixed8_reads_one_raw_byte() {
++        let qf_map = QfMapper {
++            idx: 0,
++            map: AHashMap::default(),
++        };
++        // 0x85 as a varint would also consume the next byte. fixed8 must not.
++        let bytes = [0x85, 0x01, 0xff, 0x7f];
++        let mut bitreader = Bitreader::new(&bytes);
++        assert_eq!(bitreader.decode(&Fixed8Decoder, &qf_map), Ok(Variant::U32(0x85)));
++        assert_eq!(bitreader.decode(&Fixed8Unsigned64Decoder, &qf_map), Ok(Variant::U64(1)));
++        assert_eq!(bitreader.decode(&Fixed8SignedDecoder, &qf_map), Ok(Variant::I32(-1)));
++        assert_eq!(bitreader.decode(&Fixed8SignedDecoder, &qf_map), Ok(Variant::I32(127)));
++    }
++
+     use crate::second_pass::decoder::*;
+
+     #[test]
+diff --git a/src/parser/src/second_pass/entities.rs b/src/parser/src/second_pass/entities.rs
+index 9d205ac..0657114 100644
+--- a/src/parser/src/second_pass/entities.rs
++++ b/src/parser/src/second_pass/entities.rs
+@@ -24,6 +24,7 @@ const HUFFMAN_CODE_MAXLEN: u32 = 17;
+ pub struct Entity {
+     pub cls_id: u32,
+     pub entity_id: i32,
++    pub serial: u32,
+     pub props: AHashMap<u32, Variant>,
+     pub entity_type: EntityType,
+ }
+@@ -333,7 +334,7 @@ impl<'a> SecondPassParser<'a> {
+         let cls_bits = (self.cls_by_id.len() as f32).log2().ceil() as u32;
+         let cls_id: u32 = bitreader.read_nbits(cls_bits)?;
+         // Both of these are not used. Don't think they are interesting for the parser
+-        let _serial = bitreader.read_nbits(NSERIALBITS)?;
++        let serial = bitreader.read_nbits(NSERIALBITS)?;
+         let _unknown = bitreader.read_varint();
+         let entity_type = self.check_entity_type(&cls_id)?;
+         match entity_type {
+@@ -346,6 +347,7 @@ impl<'a> SecondPassParser<'a> {
+         };
+         let entity = Entity {
+             entity_id: *entity_id,
++            serial,
+             cls_id,
+             props: AHashMap::with_capacity(0),
+             entity_type,
+diff --git a/src/parser/src/second_pass/game_events.rs b/src/parser/src/second_pass/game_events.rs
+index fc82f24..04f9174 100644
+--- a/src/parser/src/second_pass/game_events.rs
++++ b/src/parser/src/second_pass/game_events.rs
+@@ -39,6 +39,7 @@ use crate::first_pass::prop_controller::FLATTENED_VEC_MAX_LEN;
+ use crate::first_pass::prop_controller::ITEM_PURCHASE_HANDLE;
+
+
++#[allow(dead_code)]
+ static INTERNALEVENTFIELDS: &'static [&str] = &[
+     "userid",
+     "attacker",
+@@ -75,7 +76,7 @@ pub enum GameEventInfo {
+ static ENTITIES_FIRST_EVENTS: &'static [&str] = &["inferno_startburn", "decoy_started", "inferno_expire"];
+ static REMOVEDEVENTS: &'static [&str] = &["server_cvar", "player_connect"];
+
+-const ENTITYIDNONE: i32 = 2047;
++const ENTITYIDNONE: i32 = 16383;
+ // https://developer.valvesoftware.com/wiki/SteamID
+ const STEAMID64INDIVIDUALIDENTIFIER: u64 = 0x0110000100000000;
+
+@@ -131,7 +132,7 @@ impl<'a> SecondPassParser<'a> {
+             // Add extra fields
+             event_fields.extend(self.find_extra(&event_fields)?);
+             // Remove fields that user does nothing with like userid and user_pawn
+-            event_fields.retain(|ref x| !INTERNALEVENTFIELDS.contains(&x.name.as_str()));
++            // Keep raw role userids and pawn handles as identity evidence.
+             let mut event = GameEvent {
+                 fields: event_fields,
+                 name: event_desc.name().to_string(),
+@@ -160,7 +161,7 @@ impl<'a> SecondPassParser<'a> {
+         for event in events {
+             event.fields.extend(self.find_extra(&event.fields)?);
+             // Remove fields that user does nothing with like userid and user_pawn
+-            event.fields.retain(|ref x| !INTERNALEVENTFIELDS.contains(&x.name.as_str()));
++            // Keep raw role userids and pawn handles as identity evidence.
+             let event = GameEvent {
+                 fields: event.fields.clone(),
+                 name: event.name.to_string(),
+@@ -196,7 +197,7 @@ impl<'a> SecondPassParser<'a> {
+     pub fn entity_id_from_userid(&self, userid: i32) -> Option<i32> {
+         if let Some(userinfo) = self.find_user_by_userid(userid) {
+             for player in self.players.values() {
+-                if player.steamid == Some(userinfo.steamid) {
++                if userinfo.steamid != 0 && player.steamid == Some(userinfo.steamid) {
+                     if let Some(entity_id) = player.player_entity_id {
+                         return Some(entity_id);
+                     }
+@@ -245,7 +246,22 @@ impl<'a> SecondPassParser<'a> {
+                 let entity_id = match field.name.as_str() {
+                     "entityid" => self.grenade_owner_entid_from_grenade(&field.data),
+                     "userid_pawn" => self.entity_id_from_user_pawn(u),
+-                    _ => self.entity_id_from_userid(u),
++                    _ => self.entity_id_from_userid(u).or_else(|| {
++                        let pawn_name = format!("{}_pawn", field.name);
++                        fields.iter().find_map(|f| {
++                            if f.name == pawn_name {
++                                match f.data {
++                                    Some(Variant::I32(handle)) => {
++                                        let eid = handle & 0x3FFF;
++                                        self.players.get(&eid).filter(|p| p.steamid == Some(0))
++                                            .and_then(|_| self.entities.get(eid as usize))
++                                            .and_then(|e| e.as_ref()).map(|_| eid)
++                                    }
++                                    _ => None,
++                                }
++                            } else { None }
++                        })
++                    }),
+                 };
+                 let entity_id = match entity_id {
+                     Some(eid) => eid,
+@@ -265,7 +281,7 @@ impl<'a> SecondPassParser<'a> {
+         Ok(extra_fields)
+     }
+     pub fn entity_id_from_user_pawn(&self, pawn_handle: i32) -> Option<i32> {
+-        Some(pawn_handle & 0x7FF)
++        Some(pawn_handle & 0x3FFF)
+     }
+     pub fn grenade_owner_entid_from_grenade(&self, id_field: &Option<Variant>) -> Option<i32> {
+         let prop_id = match self.prop_controller.special_ids.grenade_owner_id {
+@@ -274,7 +290,7 @@ impl<'a> SecondPassParser<'a> {
+         };
+         if let Some(Variant::I32(id)) = id_field {
+             if let Ok(Variant::U32(entity_id)) = self.get_prop_from_ent(&prop_id, &id) {
+-                return Some((entity_id & 0x7ff) as i32);
++                return Some((entity_id & 0x3fff) as i32);
+             }
+         }
+         None
+@@ -541,7 +557,7 @@ impl<'a> SecondPassParser<'a> {
+     fn handle_player_connect(&mut self, events: &[GameEventInfo]) -> Result<(), DemoParserError>{
+         for event in events{
+             if let GameEventInfo::PlayerConnect(id) = event{
+-                let entity_id = &(id & 0x7ff);
++                let entity_id = &(id & 0x3fff);
+                 let team_num = match self.prop_controller.special_ids.teamnum {
+                     Some(team_num_id) => match self.get_prop_from_ent(&team_num_id, entity_id) {
+                         Ok(team_num) => match team_num {
+@@ -576,7 +592,7 @@ impl<'a> SecondPassParser<'a> {
+                 let player_entid = match self.prop_controller.special_ids.player_pawn {
+                     Some(id) => match self.get_prop_from_ent(&id, entity_id) {
+                         Ok(player_entid) => match player_entid {
+-                            Variant::U32(handle) => Some((handle & 0x7FF) as i32),
++                            Variant::U32(handle) => Some((handle & 0x3FFF) as i32),
+                             _ => return Err(DemoParserError::IncorrectMetaDataProp),
+                         },
+                         Err(_) => None,
+@@ -699,7 +715,7 @@ impl<'a> SecondPassParser<'a> {
+                                 cost: *cost,
+                                 name: Some(name.to_string()),
+                                 entid: *entid,
+-                                weapon_entid: (handle & 0x7ff) as i32,
++                                weapon_entid: (handle & 0x3fff) as i32,
+                                 inventory_slot: (prop_id - ITEM_PURCHASE_DEF_IDX),
+                             });
+                         }
+@@ -708,7 +724,7 @@ impl<'a> SecondPassParser<'a> {
+                                 cost: *cost,
+                                 name: None,
+                                 entid: *entid,
+-                                weapon_entid: (handle & 0x7ff) as i32,
++                                weapon_entid: (handle & 0x3fff) as i32,
+                                 inventory_slot: (prop_id - ITEM_PURCHASE_DEF_IDX),
+                             });
+                         }
+@@ -1344,7 +1360,7 @@ impl<'a> SecondPassParser<'a> {
+             name: "player_scoped".to_string(),
+             data: msg.player_scoped.map(Variant::Bool),
+         });
+-        let entity_id = (msg.player.unwrap_or(0) & 0x7FF) as i32;
++        let entity_id = (msg.player.unwrap_or(0) & 0x3FFF) as i32;
+         fields.push(self.create_player_name_field(entity_id, "user"));
+         fields.push(self.create_player_steamid_field(entity_id, "user"));
+         fields.extend(self.find_extra_props_events(entity_id, "user"));
+diff --git a/src/parser/src/second_pass/parser.rs b/src/parser/src/second_pass/parser.rs
+index 72c2bb0..9c15481 100644
+--- a/src/parser/src/second_pass/parser.rs
++++ b/src/parser/src/second_pass/parser.rs
+@@ -333,7 +333,7 @@ impl<'a> SecondPassParser<'a> {
+         let Some(base) = user_cmd.base.as_ref() else {
+             return;
+         };
+-        let entity_id = base.pawn_entity_handle() & 0x7ff;
++        let entity_id = base.pawn_entity_handle() & 0x3fff;
+         let Some(Some(ent)) = self.entities.get_mut(entity_id as usize) else {
+             return;
+         };
+diff --git a/src/python/Cargo.lock b/src/python/Cargo.lock
+index ec3a7f2..3b0fb2d 100644
+--- a/src/python/Cargo.lock
++++ b/src/python/Cargo.lock
+@@ -299,12 +299,11 @@ dependencies = [
+
+ [[package]]
+ name = "demoparser2"
+-version = "0.42.0"
++version = "0.42.0+coach.3"
+ dependencies = [
+  "ahash",
+  "csgoproto",
+  "derive_more",
+- "ethnum",
+  "itertools 0.13.0",
+  "memmap2 0.9.9",
+  "parser",
+diff --git a/src/python/Cargo.toml b/src/python/Cargo.toml
+index f3e9c58..2a3d41b 100644
+--- a/src/python/Cargo.toml
++++ b/src/python/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "demoparser2"
+-version = "0.42.0"
++version = "0.42.0+coach.3"
+ edition = "2021"
+
+
+@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
+
+ [dependencies]
+ ahash = "0.8.3"
+-pyo3 = { version = "0.27", features = ["extension-module", "generate-import-lib"] }
++pyo3 = { version = "0.27", features = ["extension-module", "generate-import-lib", "abi3-py312"] }
+ polars = "0.41.2"
+ polars-arrow = { version = "0.41.2"}
+ derive_more = "0.99.17"

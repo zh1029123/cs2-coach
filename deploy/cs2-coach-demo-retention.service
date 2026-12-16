@@ -1,0 +1,12 @@
+[Unit]
+Description=Clean up verified CS2 Demo files
+
+[Service]
+Type=oneshot
+User=cs2-coach
+Group=cs2-coach
+WorkingDirectory=/opt/cs2-coach
+ExecStart=/opt/cs2-coach/.venv/bin/python -m cs2_coach.demo_retention --apply
+Nice=10
+IOSchedulingClass=idle
+UMask=0077

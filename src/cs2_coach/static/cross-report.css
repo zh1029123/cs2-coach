@@ -1,0 +1,53 @@
+/* 单独打开的十局复盘也使用主站的阅读字号、行宽和链接色。 */
+:root {
+  color-scheme: light;
+  color: #173348;
+  background: #edf3f8;
+  font: 16px/1.8 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+body { margin: 0; }
+.cross-report-page {
+  max-width: 800px;
+  margin: auto;
+  padding: 12px clamp(12px, 4vw, 24px) calc(40px + env(safe-area-inset-bottom, 0px));
+  overflow-wrap: anywhere;
+}
+.cross-report-page a { color: #186993; text-decoration: none; font-weight: 500; font-size: 14px; }
+.cross-report-page a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.cross-report-page a:focus-visible { outline: 2px solid #186993; outline-offset: 3px; }
+.cross-title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  color: #38566b;
+}
+.cross-title h1 { margin: 10px 0 24px; font-size: clamp(21px, 4vw, 26px); line-height: 1.35; }
+.cross-report-page section {
+  margin-bottom: 20px;
+  background: white;
+  border: 1px solid #dbe5ed;
+  border-radius: 10px;
+  padding: clamp(16px, 4vw, 26px);
+}
+.cross-report-page h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; line-height: 1.45; }
+.cross-finding + .cross-finding { margin-top: 22px; padding-top: 22px; border-top: 1px solid #dbe5ed; }
+.cross-finding h3 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.55; }
+.cross-report-page p { margin: 8px 0 0; color: #273f52; }
+.cross-sources { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
+.cross-sources a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 6px;
+  background: #f0f6fa;
+  font-variant-numeric: tabular-nums;
+}
+.cross-sources a:hover { background: #e3f1fb; }
+@media (max-width: 600px) {
+  .cross-report-page { padding-top: 6px; font-size: 15px; }
+  .cross-title h1 { margin-block: 6px 20px; }
+  .cross-report-page h2 { font-size: 17px; }
+}

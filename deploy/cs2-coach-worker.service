@@ -1,0 +1,22 @@
+[Unit]
+Description=CS2 Coach background worker (parse + AI reports)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cs2-coach
+Group=cs2-coach
+WorkingDirectory=/opt/cs2-coach
+# 只负责解析与 AI，不监听端口；网站用 --no-worker 只读运行，两边靠 worker.lock 与任务锁互斥。
+ExecStart=/opt/cs2-coach/.venv/bin/cs2-coach worker
+Restart=always
+RestartSec=10
+# Codex requests have a 600-second timeout; let in-flight requests finish on shutdown.
+TimeoutStopSec=660
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

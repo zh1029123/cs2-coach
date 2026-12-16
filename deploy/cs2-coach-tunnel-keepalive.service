@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep the public frp tunnel warm
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 闲置后第一跳曾经要 25 秒甚至直接断开：定时打一个极小的请求把 NAT / frp 连接保活。
+ExecStart=/usr/bin/curl -s -m 10 -o /dev/null http://203.0.113.10:48237/api/status

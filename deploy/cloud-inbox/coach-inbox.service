@@ -1,0 +1,27 @@
+[Unit]
+Description=CS2 Coach demo relay (cloud staging inbox)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=coach-inbox
+Group=coach-inbox
+WorkingDirectory=/opt/coach-inbox
+EnvironmentFile=/etc/coach-inbox.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+# 直接监听 80 端口：安全组已放行，浏览器不需要额外端口，也不需要 HTTPS 升级。
+ExecStart=/opt/coach-inbox/venv/bin/python -m uvicorn app:app --host 0.0.0.0 --port 80 --log-level warning
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/coach-inbox
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

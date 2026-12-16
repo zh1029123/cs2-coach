@@ -1,0 +1,20 @@
+[Unit]
+Description=CS2 Coach read-only website
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cs2-coach
+Group=cs2-coach
+WorkingDirectory=/opt/cs2-coach
+# --host :: 同时监听 IPv4 与 IPv6（IPv4 供本机 frp 映射使用，IPv6 供公网直连）。
+ExecStart=/opt/cs2-coach/.venv/bin/cs2-coach serve --host :: --port 8000 --no-worker
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

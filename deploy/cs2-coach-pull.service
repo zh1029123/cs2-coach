@@ -1,0 +1,21 @@
+[Unit]
+Description=CS2 Coach upload puller (cloud relay -> local demos)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cs2-coach
+Group=cs2-coach
+WorkingDirectory=/opt/cs2-coach
+# 轮询云中转，校验 SHA-256 后原子改名进 data/demos/，再删除云端副本。
+ExecStart=/opt/cs2-coach/.venv/bin/cs2-coach pull --interval 20
+Restart=always
+RestartSec=10
+TimeoutStopSec=60
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
