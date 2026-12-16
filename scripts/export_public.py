@@ -26,6 +26,9 @@ REQUIRED = {
 FILES = REQUIRED | {
     '.python-version', 'LICENSE', 'NOTICE',
     'deploy/cloud-inbox/app.py', 'docs/career-roles.md',
+    'docs/screenshots/overview.png', 'docs/screenshots/trend.png', 'docs/screenshots/review.png',
+    'docs/screenshots/comparison.png', 'docs/screenshots/mirage.png',
+    'docs/screenshots/matches-mobile.png', 'docs/screenshots/trend-mobile.png',
     f'{PARSER}/README.md',
     f'{STATIC}/ASSETS.md', f'{STATIC}/maps/heat/ASSETS.md', f'{STATIC}/maps/radar/ASSETS.md',
     f'{STATIC}/maps/radar/crops.json', f'{STATIC}/weapons/ASSETS.md',
@@ -37,7 +40,7 @@ _selected_runs audit_feature_metrics audit_match_metrics audit_report_payloads
 backfill_blocks backfill_coordination backfill_crossmatch backfill_engagement_roles
 backfill_heatmap backfill_local_rating backfill_slump backfill_sniper backfill_spatial_roles
 backfill_splits backfill_suspicious backfill_utility backfill_weapons
-build_demoparser build_map_backgrounds evaluate_cs2_rating extract_map_radars
+build_demoparser build_map_backgrounds capture_readme evaluate_cs2_rating extract_map_radars
 recover_archived_metrics
 repair_crossmatch_reports repair_review_data reparse_recovery_demos
 """.split()

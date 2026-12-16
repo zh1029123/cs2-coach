@@ -65,6 +65,9 @@ def test_export_includes_only_allowlisted_head_blobs(repo):
     script.chmod(0o755)
     included = {
         'deploy/cloud-inbox/app.py', 'docs/career-roles.md',
+        'scripts/capture_readme.py', 'docs/screenshots/overview.png', 'docs/screenshots/trend.png',
+        'docs/screenshots/review.png', 'docs/screenshots/comparison.png', 'docs/screenshots/mirage.png',
+        'docs/screenshots/matches-mobile.png', 'docs/screenshots/trend-mobile.png',
         f'{STATIC}/fonts/OFL.txt', f'{STATIC}/fonts/barlow-condensed-600.woff2',
         f'{STATIC}/maps/radar/crops.json', f'{STATIC}/maps/heat/ASSETS.md',
         f'{STATIC}/cs2-logo.svg', f'{STATIC}/maps/de_dust2.png',
@@ -75,6 +78,7 @@ def test_export_includes_only_allowlisted_head_blobs(repo):
     excluded = {
         '.env', '.env.local', 'instance/.env', 'data/reports/report.json', 'data/README.md',
         'AGENTS.md', 'docs/PROJECT_STATE.md', 'docs/agent-handoff.md', 'docs/analysis-experiments.md',
+        'docs/screenshots/production.png', 'docs/screenshots/raw/overview.png',
         'deploy/developer-machine.service', 'scripts/private_experiment.py',
         f'{STATIC}/custom-team-logo.png', f'{STATIC}/maps/heat/de_dust2.webp',
         'data/reference/team.json', 'data/reference/steamid.csv', 'instance/data/reference/team.json',

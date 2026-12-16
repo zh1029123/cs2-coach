@@ -4,6 +4,12 @@
 这是有日期的工作树/本机快照，不是实时监控。长期规则见 [AGENTS.md](../AGENTS.md)，
 架构、数据格式与命令见 [接管指南](agent-handoff.md)。
 
+## 2026-12-16 仓库首页与复盘示例
+
+- [首页](../README.md)先展示五排战绩和手机地图，再用同一组 30 场虚构比赛串起趋势、关键回合与十场分段。快速开始和部署指南可从顶部直达。比赛总览和趋势各提供一张窄屏图。
+- [取图脚本](public-release.md#更新项目截图)由 Playwright 操作项目网页，使用临时实例、合成记录及示例报告，不启动 worker。两次生成的七张图逐份校验值一致。安装包按文件名收录这七张图和脚本，网站与运行依赖未改动。
+- 本地用 GitHub Flavored Markdown 和 Chromium 检查 320、390、600、601、768、960 像素的浅色及深色布局，核对图片切换、折叠内容、链接和锚点。Python 922 项通过，3 项缺配套终场 CSV、高实体编号和匿名 BOT 样本跳过，2 条依赖弃用警告。Node 46 项通过。
+
 ## 2026-12-16 Steam 资料同步与限流
 
 - 正式网站和 worker 已更新。[Steam 资料同步](../deploy/README.md#steam-资料同步)改用 Steam Web API 的 `GetProfileItemsEquipped` 和 CDN 原件。该方法实测免密钥，Steamworks 公开文档尚未列出。本站普通头像继续兼容官方 XML，配置 `COACH_STEAM_WEB_API_KEY` 后自动使用批量接口。
