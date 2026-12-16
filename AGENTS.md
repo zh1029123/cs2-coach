@@ -5,7 +5,7 @@ FastAPI + 原生 HTML/CSS/JS；JSON/Parquet 文件持久化，解析与收费 AI
 
 ## 接手与交付
 
-- 先检查 Git 工作树及作用目录的 Agent 指令，再读 [当前状态](docs/PROJECT_STATE.md)；
+- 先检查 Git 工作树及作用目录的 Agent 指令，再读[当前状态](docs/PROJECT_STATE.md)；
   模块入口、数据结构、运行命令见 [接管指南](docs/agent-handoff.md)。保留原有未提交修改和未知文件。
 - 修改模块前读 [项目规则](docs/project-rules.md) 对应章节。代码决定当前实际行为；
   文档冲突应记录并更正，不能把实现缺口当作放宽产品边界的授权。历史方案不是当前待办。
