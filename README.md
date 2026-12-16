@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-在 Linux x86-64 主机上安装 Docker Engine、Docker Compose v2、Bash、OpenSSL 和 flock。下载源码并解压，在含有 `deploy.sh` 的目录执行下面的命令。
+在 Linux x86-64 主机上安装 Docker Engine、Docker Compose v2、Bash、OpenSSL 和 flock。克隆本仓库的 `main` 分支，或解压同一版本的安装包，在含有 `deploy.sh` 的目录执行下面的命令。
 
 ```bash
 bash deploy.sh
@@ -38,7 +38,8 @@ Steam 个人资料网址中 `/profiles/` 后的 17 位数字就是 SteamID64。�
 | AI 个人复盘 | 在实例 `.env` 填写 `OPENAI_API_KEY`、账户可用的 `COACH_OPENAI_MODEL`，将 `COACH_AUTO_ANALYSIS` 改为 `1` 后重新启动。需支持 Responses API 和结构化输出。新导入比赛的单场及完整十场报告会发送比赛数据并可能产生费用。 |
 | Steam 头像和装饰 | 设置 `COACH_STEAM_ASSETS=1`。后台将向 Steam 查询出现在比赛中的名单成员。 |
 | 云端上传 | 局域网默认直传。公网中转需要独立收件服务和拉取进程，单机部署不启用这些服务。 |
-| 地图与图标 | 默认发布包使用地图坐标网格和文字标签。具备使用条件的实例可自行放入[对应素材](src/cs2_coach/static/ASSETS.md)。 |
+
+游戏标识、地图图标、雷达底图、武器图标和数字字体随项目安装，无需另行下载。CS2 Coach 是独立社区工具，与 Valve 无隶属关系。游戏素材权利归各自权利人所有，详见[素材来源](src/cs2_coach/static/ASSETS.md)。
 
 本地 Rating 按 CS2 公开单图评分估计，未复现完整经济校正和回合胜率变化。RWS 使用经典胜局贡献口径。两个指标均为本地计算。MVP 取本队获胜时的最高 RWS，失常标记只和本人历史比较。
 
@@ -46,7 +47,7 @@ Steam 个人资料网址中 `/profiles/` 后的 17 位数字就是 SteamID64。�
 
 - 服务默认只绑定本机地址。**能连接网站的人可以查看比赛、昵称、账号信息和报告。** 管理口令保护设置、上传等操作。将服务开放给其他人之前，请先确定可见范围。
 - `instance/` 包含密钥、私人名单和比赛数据。保管好备份，勿上传到仓库或附在问题反馈中。配置方法见 [.env.example](.env.example)。
-- 准备分享代码时，按[源码发布说明](docs/public-release.md)生成可审查的干净快照。请单独确认项目许可证及第三方素材的使用条件。
+- 同一个仓库维护代码和通用素材。各实例的队标、名单、设置与历史战绩保存在本机。更新与按需打包见[仓库与部署](docs/public-release.md)。
 
 ## 开发和验证
 

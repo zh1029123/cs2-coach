@@ -25,3 +25,10 @@ def test_privacy_check_allows_synthetic_ids_documentation_ips_and_version_number
     assert privacy.inspect('data/README.md', b'local-only data') == []
     assert privacy.inspect('data/demos/.gitkeep', b'') == []
     assert privacy.inspect('.env.example', b'COACH_ADMIN_TOKEN=') == []
+
+
+def test_direct_push_checks_the_same_credential_placeholders_as_the_installer():
+    for name in ('COACH_ADMIN_TOKEN', 'OPENAI_API_KEY', 'PERFECTWORLD_STEAM_ID'):
+        assert privacy.inspect('.env.example', (name + '=synthetic').encode()) == ['nonempty-credential-example']
+    assert privacy.inspect('.env.example', b'COACH_AUTO_ANALYSIS=0\nCOACH_ADMIN_TOKEN=""\n') == []
+    assert privacy.inspect('.env.example', b'bad line') == ['invalid-env-example']

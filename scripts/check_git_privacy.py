@@ -17,6 +17,7 @@ RULES = {
     'command-api-key': rb'\buser_[A-Za-z0-9]{40,}',
     'aws-key': rb'\bAKIA[A-Z0-9]{16}\b',
 }
+PRIVATE_VARIABLE = re.compile(r'(?:^|_)(?:PASSWORD|TOKEN|SECRET|KEY|STEAM_?ID)(?:_|$)')
 STEAM_BASE = b'76561197960265728'
 
 
@@ -31,6 +32,18 @@ def inspect(path, content):
             or path.endswith(('.pem', '.key', '.dem', '.zip', '.bundle', '.sqlite', '.db'))
             or path.startswith('data/') and not path.endswith(('/README.md', '/.gitkeep'))):
         issues.append('private-file')
+    if path == '.env.example':
+        for line in content.decode(errors="replace").splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            key, equals, value = line.partition('=')
+            if not equals or not re.fullmatch(r'[A-Z][A-Z0-9_]*', key.strip()):
+                issues.append('invalid-env-example')
+                break
+            if PRIVATE_VARIABLE.search(key.strip()) and value.strip() not in ('', "''", '""'):
+                issues.append('nonempty-credential-example')
+                break
     for rule, pattern in RULES.items():
         if re.search(pattern, content):
             issues.append(rule)

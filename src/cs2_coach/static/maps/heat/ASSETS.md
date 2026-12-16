@@ -1,6 +1,6 @@
 # 地图热点底图来源
 
-本目录的 `de_*.webp` 是「地图热点」卡片的地形底图，**不是游戏内雷达图**，而是用本项目自己的比赛数据生成的：
+如缺少游戏雷达图，可用本机比赛数据在此目录生成 `de_*.webp` 作为「地图热点」的备用底图。该目录的图片包含私人走位信息，只保存在本机，仓库和安装包只保留说明。
 
 - 生成脚本：`scripts/build_map_backgrounds.py`（`uv run --locked --with pillow python scripts/build_map_backgrounds.py --apply`）。
 - 数据来源：本机 `data/parsed/` 里已解析比赛的真实位置（正式回合内本队玩家，0.5 秒一个采样点），只包含我们这一侧的走位，不含对手位置，也不含任何游戏文件。

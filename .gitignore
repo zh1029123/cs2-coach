@@ -54,7 +54,7 @@ data/**
 !data/**/.gitkeep
 !data/README.md
 /instance/
-/cs2-coach-public*.zip
+/cs2-coach*.zip
 /.aws/
 /.codex/
 /.agents/

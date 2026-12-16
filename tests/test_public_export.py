@@ -66,7 +66,9 @@ def test_export_includes_only_allowlisted_head_blobs(repo):
     included = {
         'deploy/cloud-inbox/app.py', 'docs/career-roles.md',
         f'{STATIC}/fonts/OFL.txt', f'{STATIC}/fonts/barlow-condensed-600.woff2',
-        f'{STATIC}/maps/radar/crops.json',
+        f'{STATIC}/maps/radar/crops.json', f'{STATIC}/maps/heat/ASSETS.md',
+        f'{STATIC}/cs2-logo.svg', f'{STATIC}/maps/de_dust2.png',
+        f'{STATIC}/maps/radar/de_dust2.webp', f'{STATIC}/weapons/ak47.webp',
         'src/cs2_coach/team_config.py', 'tests/test_team_config.py',
         'tests/browser/navigation.cjs', 'tests/upload-client.test.cjs',
     }
@@ -75,8 +77,7 @@ def test_export_includes_only_allowlisted_head_blobs(repo):
         'AGENTS.md', 'docs/PROJECT_STATE.md', 'docs/agent-handoff.md', 'docs/analysis-experiments.md',
         'deploy/developer-machine.service', 'scripts/private_experiment.py',
         f'{STATIC}/custom-team-logo.png', f'{STATIC}/maps/heat/de_dust2.webp',
-        f'{STATIC}/cs2-logo.svg', f'{STATIC}/maps/de_dust2.png',
-        f'{STATIC}/maps/radar/de_dust2.webp', f'{STATIC}/weapons/ak47.webp',
+        'data/reference/team.json', 'data/reference/steamid.csv', 'instance/data/reference/team.json',
         WHEEL.replace('+coach.3', '+coach.2'),
         'src/cs2_coach/.env', 'tests/fixtures/private.csv',
     }
@@ -101,11 +102,7 @@ def test_export_includes_only_allowlisted_head_blobs(repo):
     assert (repo / 'public.zip').read_bytes() == (repo / 'repeat.zip').read_bytes()
     result = run_export(repo, 'with-art.zip', '--include-game-art')
     assert result.returncode == 0, result.stderr
-    with ZipFile(repo / 'with-art.zip') as archive:
-        assert set(archive.namelist()) - names == {
-            f'{STATIC}/cs2-logo.svg', f'{STATIC}/maps/de_dust2.png',
-            f'{STATIC}/maps/radar/de_dust2.webp', f'{STATIC}/weapons/ak47.webp',
-        }
+    assert (repo / 'public.zip').read_bytes() == (repo / 'with-art.zip').read_bytes()
 
 
 @pytest.mark.parametrize(('filename', 'contents', 'category'), [

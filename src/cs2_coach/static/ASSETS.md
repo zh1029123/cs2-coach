@@ -12,4 +12,7 @@ Barlow Condensed (500/600/700, latin subset): Google Fonts, SIL Open Font Licens
 https://fonts.google.com/specimen/Barlow+Condensed
 License text kept at static/fonts/OFL.txt. Used for numeric readouts only; interface text keeps the system CJK stack.
 
-Team names and logos belong to each private installation. Default public exports omit game artwork and team assets.
+The repository and installation archive include the same game artwork. See the
+[radar sources](maps/radar/ASSETS.md) and [item icon sources](weapons/ASSETS.md).
+Game artwork belongs to Valve or the respective rights holders. Any project code
+license excludes these assets. Team logos and player data stay with each installation.

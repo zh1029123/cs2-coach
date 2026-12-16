@@ -1,4 +1,4 @@
-"""Export committed CS2-Coach sources into a new local ZIP for release review."""
+"""Create a local installation ZIP from HEAD. This does not publish or push anything."""
 
 import argparse
 import os
@@ -27,7 +27,7 @@ FILES = REQUIRED | {
     '.python-version', 'LICENSE', 'NOTICE',
     'deploy/cloud-inbox/app.py', 'docs/career-roles.md',
     f'{PARSER}/README.md',
-    f'{STATIC}/ASSETS.md', f'{STATIC}/maps/radar/ASSETS.md',
+    f'{STATIC}/ASSETS.md', f'{STATIC}/maps/heat/ASSETS.md', f'{STATIC}/maps/radar/ASSETS.md',
     f'{STATIC}/maps/radar/crops.json', f'{STATIC}/weapons/ASSETS.md',
     f'{STATIC}/fonts/OFL.txt',
     'tests/conftest.py',
@@ -38,21 +38,18 @@ backfill_blocks backfill_coordination backfill_crossmatch backfill_engagement_ro
 backfill_heatmap backfill_local_rating backfill_slump backfill_sniper backfill_spatial_roles
 backfill_splits backfill_suspicious backfill_utility backfill_weapons
 build_demoparser build_map_backgrounds evaluate_cs2_rating extract_map_radars
-init_native recover_archived_metrics
+recover_archived_metrics
 repair_crossmatch_reports repair_review_data reparse_recovery_demos
 """.split()
 FILES.update(f'scripts/{name}.py' for name in SCRIPTS)
 SOURCE = re.compile(
     rf'(?:src/cs2_coach/[a-z_][a-z0-9_]*\.py|{STATIC}/[a-z][a-z0-9-]*\.(?:css|js)|'
     rf'{STATIC}/fonts/barlow-condensed-(?:500|600|700)\.woff2|'
+    rf'{STATIC}/(?:cs2-logo\.svg|maps/de_[a-z0-9_]+\.png|'
+    r'maps/radar/(?:ar|cs|de)_[a-z0-9_]+\.webp|weapons/[a-z0-9_]+\.webp)|'
     r'tests/test_[a-z0-9_]+\.py|tests/[a-z0-9-]+\.test\.cjs|tests/browser/[a-z0-9-]+\.cjs)'
 )
-GAME_ART = re.compile(
-    rf'{STATIC}/(?:cs2-logo\.svg|maps/de_[a-z0-9_]+\.png|'
-    r'maps/radar/(?:ar|cs|de)_[a-z0-9_]+\.webp|weapons/[a-z0-9_]+\.webp)'
-)
 PRIVATE_COMPONENT = re.compile(r'(?:^|[_.-])(?:credentials?|secrets?|tokens?|passwords?)(?:[_.-]|$)')
-PRIVATE_VARIABLE = re.compile(r'(?:^|_)(?:PASSWORD|TOKEN|SECRET|KEY|STEAM_?ID)(?:_|$)')
 REGULAR = {b'100644': 0o644, b'100755': 0o755}
 
 
@@ -68,14 +65,14 @@ def git(*args):
         raise ValueError(f'Git {args[0]} failed. Run from the repository root with a complete HEAD.') from exc
 
 
-def approved_files(commit, include_game_art):
+def approved_files(commit):
     approved = []
     for record in git('ls-tree', '-r', '-z', '--full-tree', commit).split(b'\0'):
         if not record:
             continue
         metadata, raw_path = record.split(b'\t', 1)
         path = os.fsdecode(raw_path)
-        if not (path in FILES or SOURCE.fullmatch(path) or include_game_art and GAME_ART.fullmatch(path)):
+        if not (path in FILES or SOURCE.fullmatch(path)):
             continue
         mode, kind, oid = metadata.split()
         if kind != b'blob' or mode not in REGULAR:
@@ -92,22 +89,10 @@ def privacy_issues(path, content):
     issues = inspect(path, content)
     if content.startswith(b'version https://git-lfs.github.com/spec/v1\n'):
         issues.append('unavailable-lfs-content')
-    if path == '.env.example':
-        for line in content.decode().splitlines():
-            line = line.strip()
-            if not line or line.startswith('#'):
-                continue
-            key, equals, value = line.partition('=')
-            if not equals or not re.fullmatch(r'[A-Z][A-Z0-9_]*', key.strip()):
-                issues.append('invalid-env-example')
-                break
-            if PRIVATE_VARIABLE.search(key.strip()) and value.strip() not in ('', "''", '""'):
-                issues.append('nonempty-credential-example')
-                break
     return issues
 
 
-def export(output, *, include_game_art=False):
+def export(output):
     if output.suffix != '.zip':
         raise ValueError('Use a new destination ending in .zip.')
     if os.path.lexists(output):
@@ -115,7 +100,7 @@ def export(output, *, include_game_art=False):
     if git('rev-parse', '--show-prefix').strip():
         raise ValueError('Run from the repository root.')
     commit = git('rev-parse', '--verify', 'HEAD^{commit}').decode('ascii').strip()
-    entries = approved_files(commit, include_game_art)
+    entries = approved_files(commit)
     findings = []
     with tempfile.NamedTemporaryFile(dir=output.parent, prefix='.public-export-', suffix='.part') as temporary:
         with ZipFile(temporary, mode='w') as archive:
@@ -139,13 +124,14 @@ def export(output, *, include_game_art=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path, help='new .zip path in an existing directory')
-    parser.add_argument('--include-game-art', action='store_true', help='include game art cleared for redistribution')
+    # Older commands may pass this flag. All installations now use the same assets.
+    parser.add_argument('--include-game-art', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        count = export(args.output, include_game_art=args.include_game_art)
+        count = export(args.output)
     except (OSError, ValueError) as exc:
         parser.exit(1, f'{exc}\n')
-    print(f'Exported {count} files to {args.output}. Review the archive before publication.')
+    print(f'Created local installation archive {args.output} ({count} files).')
 
 
 if __name__ == '__main__':

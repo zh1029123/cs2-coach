@@ -15,7 +15,7 @@
 
 ## 2. 架构与入口
 
-新安装按[部署说明](../deploy/README.md)操作。Docker 实例使用 `instance/.env`、`instance/data/`，原生启动使用 `instance/native/` 下同名文件和目录。旧实例沿用项目根目录的 `.env` 和 `data/`，参见[原生运维](operations.md)及[服务部署](../deploy/operations.md)。对外分享按[源码发布说明](public-release.md)单独生成并检查快照，原私库、私有配置和历史材料保留在原处。
+新安装按[部署说明](../deploy/README.md)操作。Docker 实例使用 `instance/.env`、`instance/data/`，原生启动使用 `instance/native/` 下同名文件和目录。旧实例沿用项目根目录的 `.env` 和 `data/`，参见[原生运维](operations.md)及[服务部署](../deploy/operations.md)。所有安装使用[同一私有仓库](public-release.md)的代码和通用游戏素材，日常只推送一次，按需导出的本地 ZIP 不需要同步。
 
 | 职责 | 主要文件 | 修改时关注 |
 | --- | --- | --- |

@@ -8,8 +8,9 @@
 !src/cs2_coach/static/*.css
 !src/cs2_coach/static/*.html
 !src/cs2_coach/static/*.js
-!src/cs2_coach/static/maps/*.png
-!src/cs2_coach/static/*.svg
+!src/cs2_coach/static/maps/de_*.png
+!src/cs2_coach/static/cs2-logo.svg
+!src/cs2_coach/static/**/ASSETS.md
 !src/cs2_coach/static/maps/radar/*.webp
 !src/cs2_coach/static/weapons/*.webp
 !src/cs2_coach/static/fonts/*.woff2
